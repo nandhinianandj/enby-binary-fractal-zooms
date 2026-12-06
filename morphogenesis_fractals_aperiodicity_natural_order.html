@@ -9,6 +9,57 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
+        /* ======================================================================
+           DESIGN SYSTEM
+           · One accent (cyan) — interaction state is the only place it appears
+           · Type scale: 11 / 12 / 14 / 16 / 20 / 24 (≈1.2 minor third)
+           · 8-point spacing rhythm (4px half-step for compact controls)
+           · Contrast: body/muted text all pass WCAG AA on the dark surface
+           ====================================================================== */
+        :root {
+            /* Single accent */
+            --accent: #38bdf8;
+            --accent-strong: #7dd3fc;
+            --accent-wash: rgba(56, 189, 248, 0.14);
+            --accent-wash-strong: rgba(56, 189, 248, 0.22);
+            --accent-border: rgba(56, 189, 248, 0.45);
+
+            /* Neutral surface ramp */
+            --bg: #05070b;
+            --surface: rgba(10, 14, 22, 0.88);
+            --surface-raised: rgba(20, 27, 39, 0.94);
+            --surface-sunken: rgba(4, 7, 12, 0.92);
+            --border: rgba(255, 255, 255, 0.09);
+            --border-strong: rgba(255, 255, 255, 0.16);
+
+            /* Text ramp, measured on --surface */
+            --text-primary: #f2f5f9;   /* 17.8:1 */
+            --text-secondary: #cbd5e1; /* 11.6:1 */
+            --text-muted: #9aa8bb;     /*  7.1:1 */
+            --text-disabled: #6b7a8d;
+
+            /* Type scale */
+            --fs-2xs: 0.6875rem; /* 11 */
+            --fs-xs: 0.75rem;    /* 12 */
+            --fs-sm: 0.875rem;   /* 14 */
+            --fs-md: 1rem;       /* 16 */
+            --fs-lg: 1.25rem;    /* 20 */
+            --fs-xl: 1.5rem;     /* 24 */
+
+            /* 8-point spacing scale */
+            --space-1: 4px;
+            --space-2: 8px;
+            --space-3: 16px;
+            --space-4: 24px;
+            --space-5: 32px;
+
+            --radius-sm: 8px;
+            --radius-md: 12px;
+            --radius-lg: 16px;
+            --duration: 180ms;
+            --ease: cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
         * {
             box-sizing: border-box;
             user-select: none;
@@ -20,46 +71,99 @@
             width: 100vw;
             height: 100vh;
             overflow: hidden;
-            background-color: #04060a;
+            background-color: var(--bg);
             font-family: 'Inter', sans-serif;
-            color: #f1f5f9;
+            color: var(--text-primary);
+            line-height: 1.45;
+            -webkit-font-smoothing: antialiased;
         }
+        /* Keep the rem root at the browser default (16px) so the type scale
+           below resolves to its intended px sizes. */
+        body { font-size: var(--fs-sm); }
         .mono {
             font-family: 'JetBrains Mono', monospace;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 0.01em;
         }
+        .tabular { font-variant-numeric: tabular-nums; }
         .ui-force-hidden {
             display: none !important;
         }
-        .glass-panel {
-            background: rgba(8, 12, 21, 0.80);
-            backdrop-filter: blur(18px);
-            -webkit-backdrop-filter: blur(18px);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+
+        /* ---------- Type scale utilities (rem-based, no stray px sizes) ------ */
+        .t-2xs { font-size: var(--fs-2xs); line-height: 1.4; }
+        .t-xs  { font-size: var(--fs-xs);  line-height: 1.45; }
+        .t-sm  { font-size: var(--fs-sm);  line-height: 1.45; }
+        .t-md  { font-size: var(--fs-md);  line-height: 1.5; }
+        .t-lg  { font-size: var(--fs-lg);  line-height: 1.35; }
+        @media (min-width: 768px) {
+            .md\:t-sm { font-size: var(--fs-sm); }
+            .md\:t-md { font-size: var(--fs-md); }
         }
+
+        /* ---------- Surfaces ------------------------------------------------- */
+        .glass-panel {
+            background: var(--surface);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+
+        /* Secondary control — neutral, hover fills, active is accent-tinted */
         .glass-pill {
-            background: rgba(15, 23, 42, 0.78);
-            backdrop-filter: blur(12px);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: var(--radius-md);
+            color: var(--text-secondary);
+            transition: background-color var(--duration) var(--ease),
+                        border-color var(--duration) var(--ease),
+                        color var(--duration) var(--ease),
+                        box-shadow var(--duration) var(--ease);
         }
         .glass-pill:hover {
-            border-color: rgba(56, 189, 248, 0.45);
-            background: rgba(30, 41, 59, 0.88);
+            background: rgba(255, 255, 255, 0.05);
+            border-color: var(--border);
+            color: var(--text-primary);
         }
         .glass-pill.active {
-            background: linear-gradient(135deg, rgba(14, 165, 233, 0.32), rgba(99, 102, 241, 0.32));
-            border-color: rgba(56, 189, 248, 0.88);
-            box-shadow: 0 0 22px rgba(56, 189, 248, 0.28);
+            background: var(--accent-wash);
+            border-color: var(--accent-border);
+            color: var(--text-primary);
+            box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.10);
         }
+
+        /* ---------- Controls: affordance, focus, press, motion -------------- */
+        button {
+            font-family: inherit;
+            transition: background-color var(--duration) var(--ease),
+                        border-color var(--duration) var(--ease),
+                        color var(--duration) var(--ease),
+                        transform 120ms var(--ease),
+                        box-shadow var(--duration) var(--ease);
+        }
+        :where(button, a, select, input, [role="button"]):focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+        button:active:not(:disabled) { transform: translateY(1px); }
+        #topHeaderBar button,
+        #bottomHudContainer button,
+        #flyModal button,
+        #floatingShowUIBtn,
+        #audio-toggle { min-height: 32px; }
+        #topHeaderBar button, #bottomHudContainer button, #thanksLink { white-space: nowrap; }
+
         input[type="range"] {
             -webkit-appearance: none;
             appearance: none;
             width: 100%;
-            height: 6px;
-            background: rgba(255, 255, 255, 0.15);
+            height: 8px;
+            background: rgba(255, 255, 255, 0.12);
             border-radius: 999px;
             outline: none;
+            cursor: pointer;
         }
         input[type="range"]::-webkit-slider-thumb {
             -webkit-appearance: none;
@@ -67,16 +171,21 @@
             width: 16px;
             height: 16px;
             border-radius: 50%;
-            background: #38bdf8;
-            cursor: pointer;
-            border: 2px solid #0f172a;
-            box-shadow: 0 0 10px rgba(56, 189, 248, 0.85);
-            transition: transform 0.15s ease;
+            background: var(--accent);
+            cursor: grab;
+            border: 2px solid var(--bg);
+            box-shadow: 0 0 0 1px var(--accent-border);
+            transition: transform 120ms var(--ease), background-color 120ms var(--ease);
         }
-        input[type="range"]::-webkit-slider-thumb:hover {
-            transform: scale(1.22);
-            background: #7dd3fc;
+        input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); background: var(--accent-strong); }
+        input[type="range"]:active::-webkit-slider-thumb { cursor: grabbing; transform: scale(1.05); }
+        input[type="range"]::-moz-range-thumb {
+            width: 16px; height: 16px; border-radius: 50%;
+            background: var(--accent); border: 2px solid var(--bg); cursor: grab;
         }
+        select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+        /* ---------- Canvases & layers --------------------------------------- */
         canvas {
             position: absolute;
             top: 0;
@@ -87,33 +196,35 @@
             /* Keep the browser from consuming pinch / drag gestures for page zoom */
             touch-action: none;
         }
-        #glCanvas {
-            z-index: 1;
-        }
-        #hatCanvas {
-            z-index: 5;
-            pointer-events: none;
-        }
-        .zen-center-btn {
-            background: radial-gradient(circle at center, rgba(15, 23, 42, 0.72) 0%, rgba(2, 6, 23, 0.88) 100%);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid rgba(56, 189, 248, 0.5);
-            box-shadow: 0 0 45px rgba(14, 165, 233, 0.32), inset 0 0 20px rgba(56, 189, 248, 0.18);
-            transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease;
-        }
-        .zen-center-btn:hover {
-            transform: scale(1.06);
-            border-color: rgba(52, 211, 153, 0.85);
-            box-shadow: 0 0 60px rgba(16, 185, 129, 0.45), inset 0 0 25px rgba(52, 211, 153, 0.25);
-        }
+        #glCanvas { z-index: 1; }
+        #hatCanvas { z-index: 5; pointer-events: none; }
 
-        /* Self-contained layout & positioning guarantees full UI interactivity even without external Tailwind CDN */
+        /* ---------- Primary action: Start / Pause auto-zoom ----------------- */
+        .zen-center-btn,
+        #cruiseBtn {
+            background: var(--accent-wash);
+            border: 1px solid var(--accent-border);
+            color: var(--text-primary);
+            box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.06), 0 8px 24px rgba(0, 0, 0, 0.45);
+            transition: background-color var(--duration) var(--ease),
+                        border-color var(--duration) var(--ease),
+                        transform var(--duration) var(--ease),
+                        box-shadow var(--duration) var(--ease);
+        }
+        .zen-center-btn:hover,
+        #cruiseBtn:hover {
+            background: var(--accent-wash-strong);
+            border-color: var(--accent);
+        }
+        .zen-center-btn:hover { transform: scale(1.02); }
+        #cruiseBtn:active { transform: translateY(1px); }
+
+        /* ---------- Layout guarantees (work without the Tailwind CDN) ------- */
         #topHeaderBar {
             position: fixed;
-            top: 10px;
-            left: 12px;
-            right: 12px;
+            top: 52px;
+            left: 8px;
+            right: 8px;
             z-index: 20;
             display: flex;
             flex-wrap: wrap;
@@ -121,42 +232,57 @@
             justify-content: space-between;
             gap: 8px;
             pointer-events: none;
-            transition: opacity 0.3s ease;
-            flex-direction: row;
-            align-items: flex-start;
-            max-height: 100px;
+            transition: opacity var(--duration) var(--ease);
         }
-        #topHeaderBar > .glass-panel:first-child { width: 43%; max-height: 100px; overflow: hidden; }
-        #topHeaderBar > .glass-panel:last-child { width: 55%; max-height: 100px; overflow: hidden; }
-        #topHeaderBar h1 { font-size: 14px; line-height: 1.15; margin: 0; }
-        #topHeaderBar span, #topHeaderBar button, #topHeaderBar select { font-size: 10px; line-height: 1.2; }
-        #topHeaderBar button, #bottomHudContainer button { color: #e2e8f0; background-color: #172033; border: 1px solid #334155; border-radius: 5px; }
-        #topHeaderBar .glass-panel { padding: 7px; }
-        #topHeaderBar .glass-panel > div { gap: 6px; }
+        #thanksLink {
+            position: fixed;
+            top: 8px;
+            right: 8px;
+            z-index: 30;
+            min-height: 36px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 14px;
+            border-radius: 9999px;
+            color: var(--text-primary);
+            text-decoration: none;
+            pointer-events: auto;
+            transition: background-color var(--duration) var(--ease),
+                        border-color var(--duration) var(--ease),
+                        color var(--duration) var(--ease),
+                        transform 120ms var(--ease);
+        }
+        #thanksLink:hover {
+            background: var(--accent-wash);
+            border-color: var(--accent-border);
+            color: var(--text-primary);
+        }
+        #thanksLink:active { transform: translateY(1px); }
+        #thanksLink .thanks-heart { color: var(--accent-strong); }
+        @media (min-width: 768px) {
+            #topHeaderBar {
+                top: 16px;
+                left: 16px;
+                right: 148px;
+            }
+            #thanksLink {
+                top: 16px;
+                right: 16px;
+            }
+        }
         #bottomHudContainer {
             position: fixed;
-            bottom: 12px;
-            left: 12px;
-            right: 12px;
+            bottom: 8px;
+            left: 8px;
+            right: 8px;
             z-index: 20;
             display: flex;
-            flex-wrap: wrap;
             align-items: flex-end;
             justify-content: space-between;
-            gap: 12px;
+            gap: 8px;
             pointer-events: none;
-            transition: all 0.3s ease;
-            max-height: 38vh;
-            flex-wrap: nowrap;
-            flex-direction: row;
-            align-items: flex-end;
-        }
-        #infoCard { width: min(52vw, 620px); max-height: 38vh; overflow: auto; }
-        #rightControlsCard { width: min(38vw, 460px); max-height: 38vh; overflow: auto; }
-        @media (max-width: 700px) {
-            #bottomHudContainer { max-height: 32vh; }
-            #infoCard { width: 54vw; max-height: 32vh; }
-            #rightControlsCard { width: 40vw; max-height: 32vh; }
+            transition: opacity var(--duration) var(--ease);
         }
         #zenModeOverlay {
             position: fixed;
@@ -176,27 +302,29 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 12px;
+            gap: 16px;
             pointer-events: auto;
-            transition: opacity 0.5s ease;
+            transition: opacity 0.5s var(--ease);
         }
         #flyModal {
             position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            width: 100vw;
-            height: 100vh;
+            inset: 0;
             z-index: 50;
             display: flex;
             align-items: center;
             justify-content: center;
-            background: rgba(2, 6, 23, 0.85);
+            background: rgba(2, 5, 10, 0.85);
             backdrop-filter: blur(12px);
             -webkit-backdrop-filter: blur(12px);
             padding: 16px;
             pointer-events: auto;
+        }
+        /* Let the two HUD cards shrink instead of stacking and colliding with
+           the header on 1024-class screens. */
+        #bottomHudContainer > * { min-width: 0; }
+        #infoCard .grid > * { min-width: 0; }
+        @media (min-width: 1024px) {
+            #rightControlsCard { min-width: 360px; }
         }
         #floatingShowUIBtn {
             position: fixed;
@@ -205,6 +333,7 @@
             z-index: 30;
             pointer-events: auto;
         }
+
         .glass-panel, button, input, select, .speed-pill, .zen-center-btn {
             pointer-events: auto;
         }
@@ -227,255 +356,451 @@
         .cursor-pointer { cursor: pointer; }
         .hidden { display: none; }
         .select-none { user-select: none; -webkit-user-select: none; }
+
+        /* ---------- Boot skeleton (mirrors the final HUD layout) ------------ */
+        #bootSkeleton {
+            z-index: 35;
+            transition: opacity 420ms var(--ease);
+        }
+        #bootSkeleton.is-done { opacity: 0; }
+        .sk-line {
+            display: block;
+            height: 8px;
+            border-radius: 999px;
+            background: linear-gradient(90deg,
+                rgba(255, 255, 255, 0.045) 25%,
+                rgba(255, 255, 255, 0.10) 37%,
+                rgba(255, 255, 255, 0.045) 63%);
+            background-size: 400% 100%;
+            animation: sk-shimmer 1.4s ease-in-out infinite;
+        }
+        .sk-panel {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 16px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            background: var(--surface);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+        }
+        .sk-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: rgba(56, 189, 248, 0.35);
+            flex: none;
+        }
+        .sk-stack { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+        .sk-top { position: absolute; top: 8px; left: 8px; width: 320px; }
+        .sk-bottom { position: absolute; bottom: 8px; left: 8px; right: 8px; max-width: 640px; }
+        .sk-center {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+        @keyframes sk-shimmer {
+            0%   { background-position: 100% 0; }
+            100% { background-position: 0 0; }
+        }
+
+        /* ---------- Designed empty state (WebGL unavailable) ---------------- */
+        #webglFallback {
+            position: fixed;
+            inset: 0;
+            z-index: 55;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background: radial-gradient(circle at center, #0b1220 0%, var(--bg) 70%);
+        }
+        html.no-webgl #webglFallback { display: flex; }
+        html.no-webgl #bootSkeleton { display: none; }
+        .empty-state {
+            max-width: 480px;
+            width: 100%;
+            text-align: left;
+            padding: 32px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            background: var(--surface);
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+        }
+        .empty-state-mark {
+            width: 48px;
+            height: 48px;
+            border-radius: var(--radius-md);
+            border: 1px solid var(--accent-border);
+            background: var(--accent-wash);
+            color: var(--accent-strong);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 24px;
+        }
+        .empty-state h2 { margin: 0 0 8px; font-size: var(--fs-lg); color: var(--text-primary); }
+        .empty-state p { margin: 0 0 16px; font-size: var(--fs-sm); line-height: 1.6; color: var(--text-muted); }
+        .empty-state ul {
+            margin: 0 0 24px;
+            padding: 0;
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            font-size: var(--fs-sm);
+            color: var(--text-secondary);
+        }
+        .empty-state li { display: flex; gap: 8px; align-items: baseline; }
+        .empty-state li::before { content: "—"; color: var(--accent); }
+        .empty-state-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .empty-state-actions a,
+        .empty-state-actions button {
+            display: inline-flex;
+            align-items: center;
+            min-height: 32px;
+            text-decoration: none;
+        }
+        #audio-toggle[aria-pressed="true"] {
+            background: var(--accent-wash);
+            border-color: var(--accent-border);
+            color: var(--accent-strong);
+        }
+
         /* Phase transition easing: shared cubic-bezier helper */
         .phase-transition {
-            transition: transform 0.8s cubic-bezier(0.23, 1, 0.32, 1), opacity 0.5s ease, filter 0.6s ease;
+            transition: transform 0.8s var(--ease), opacity 0.5s ease, filter 0.6s ease;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+
+        /* Dev endpoint: field legend chip (neutral surface, accent hairline) */
+        #fieldLegend {
+            position: fixed;
+            top: 120px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            display: none;
+            max-width: calc(100vw - 32px);
+            padding: 8px 12px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            background: var(--surface);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            color: var(--text-secondary);
+            font: var(--fs-xs)/1.4 'JetBrains Mono', monospace;
+            text-align: center;
+            pointer-events: none;
         }
     </style>
+    <script>
+        /* Detect WebGL before the engine boots so the designed empty state can
+           take over instead of leaving a silent black canvas. */
+        (function () {
+            try {
+                var probe = document.createElement('canvas');
+                var ctx = probe.getContext('webgl') || probe.getContext('experimental-webgl');
+                if (!ctx) document.documentElement.classList.add('no-webgl');
+            } catch (e) {
+                document.documentElement.classList.add('no-webgl');
+            }
+        })();
+    </script>
 </head>
-<body class="relative select-none">
-
-    <!-- Primary WebGL Deep-Zoom Shader Canvas -->
+<body class="relative select-none">    <!-- Primary WebGL Deep-Zoom Shader Canvas -->
     <canvas id="glCanvas"></canvas>
 
     <!-- Multi-Scale Hierarchical Einstein Hat, Game of Life & 3D Monotile Canvas (Z = 165 .. 582) -->
     <canvas id="hatCanvas"></canvas>
-    <div id="fieldLegend" role="status" style="display:none;position:fixed;top:120px;left:50%;transform:translateX(-50%);z-index:10;background:rgba(5,12,20,.82);border:1px solid #fb923c;border-radius:8px;padding:7px 11px;color:#fed7aa;font:11px 'JetBrains Mono',monospace;pointer-events:none;text-align:center">Orange: illustrative threshold over a continuous field</div>
+    <div id="fieldLegend" role="status">Orange: illustrative threshold over a continuous field</div>
 
     <!-- Subtle Atmospheric Vignette -->
     <div class="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,transparent_58%,rgba(2,6,23,0.78)_100%)] z-10"></div>
+
+    <!-- Boot skeleton: mirrors the real HUD geometry, never accepts input -->
+    <div id="bootSkeleton" class="fixed inset-0 z-30 pointer-events-none" aria-hidden="true">
+        <div class="sk-panel sk-top">
+            <span class="sk-dot"></span>
+            <span class="sk-stack">
+                <span class="sk-line" style="width: 160px"></span>
+                <span class="sk-line" style="width: 96px"></span>
+            </span>
+        </div>
+        <div class="sk-center">
+            <span class="sk-line" style="width: 240px; height: 32px"></span>
+            <span class="sk-line" style="width: 160px"></span>
+        </div>
+        <div class="sk-panel sk-bottom">
+            <span class="sk-stack">
+                <span class="sk-line" style="width: 60%"></span>
+                <span class="sk-line" style="width: 80%"></span>
+                <span class="sk-line" style="width: 40%"></span>
+            </span>
+        </div>
+    </div>
+
+    <!-- Designed empty state: shown when the browser cannot provide WebGL -->
+    <div id="webglFallback" role="status" aria-live="polite">
+        <div class="empty-state">
+            <div class="empty-state-mark" aria-hidden="true">◲</div>
+            <h2>WebGL is not available</h2>
+            <p>Every phase is rendered on the GPU. This browser is reporting no WebGL context, so the canvas stays intentionally empty instead of showing a broken frame.</p>
+            <ul>
+                <li>Enable hardware acceleration in browser settings</li>
+                <li>Update the graphics driver, then reload</li>
+                <li>Use a current Chrome, Edge, Firefox, or Safari</li>
+            </ul>
+            <div class="empty-state-actions">
+                <button type="button" onclick="location.reload()" class="px-4 py-2 rounded-xl t-sm font-semibold bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/45 text-sky-100 cursor-pointer">Retry renderer</button>
+                <button type="button" onclick="location.href='/'" class="px-4 py-2 rounded-xl t-sm mono bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 cursor-pointer">Open production build</button>
+            </div>
+        </div>
+    </div>
 
     <!-- PURE ZEN MODE CENTER OVERLAY (Like Fullscreen Video Player Center Control) -->
     <div id="zenModeOverlay" class="ui-force-hidden fixed inset-0 z-40 pointer-events-none flex items-center justify-center">
         <div id="zenCenterControlWrap" class="flex flex-col items-center gap-3 transition-opacity duration-500 opacity-100 pointer-events-auto">
             <button id="zenCenterPlayBtn" type="button" onclick="toggleCruiseFromZen(event)" class="zen-center-btn rounded-full px-7 py-4 flex items-center gap-3 text-white group cursor-pointer">
-                <span id="zenPlayIcon" class="w-9 h-9 rounded-full bg-emerald-500/25 border border-emerald-400/60 flex items-center justify-center text-emerald-300 text-base shadow-[0_0_15px_rgba(16,185,129,0.4)] group-hover:bg-emerald-500/40 transition">▶</span>
+                <span id="zenPlayIcon" class="w-9 h-9 rounded-full bg-sky-500/20 border border-sky-400/50 flex items-center justify-center text-sky-200 t-md shadow-[0_0_15px_rgba(56,189,248,0.35)] group-hover:bg-sky-500/25 transition">▶</span>
                 <div class="text-left pr-1">
-                    <div id="zenPlayLabel" class="text-sm md:text-base font-bold tracking-wide text-white" data-i18n="zen.startPrompt">Start Pure Auto-Zoom</div>
-                    <div class="text-[10px] mono text-sky-300/90 uppercase tracking-widest" data-i18n="zen.subtitle">Pure Zen Cinema Mode // Scroll or Spacebar</div>
+                    <div id="zenPlayLabel" class="t-sm md:t-md font-bold tracking-wide text-white" data-i18n="zen.startPrompt">Start Pure Auto-Zoom</div>
+                    <div class="t-xs mono text-sky-300/90 uppercase tracking-widest" data-i18n="zen.subtitle">Pure Zen Cinema Mode // Scroll or Spacebar</div>
                 </div>
             </button>
 
-            <button id="zenExitBtn" type="button" onclick="toggleZenMode(false)" class="px-3.5 py-1.5 rounded-full bg-slate-950/80 hover:bg-slate-900 border border-slate-700/80 text-[10px] mono text-slate-300 hover:text-white transition shadow-lg cursor-pointer" data-i18n="zen.exit">
+            <button id="zenExitBtn" type="button" onclick="toggleZenMode(false)" class="px-4 py-2 rounded-full bg-black/45 hover:bg-white/10 border border-white/10 t-xs mono text-slate-300 hover:text-white transition cursor-pointer" data-i18n="zen.exit">
                 ✕ Exit Zen Mode (Esc / Z)
             </button>
         </div>
     </div>
 
+    <!-- Separate Top-Right Corner Support Pill -->
+    <a id="thanksLink"
+       href="https://justathanks.com/thavasimuni"
+       target="_blank"
+       rel="noopener noreferrer"
+       title="Support via Just a Thanks (opens in a new tab)"
+       data-i18n-title="transport.thanksTitle"
+       class="glass-panel t-xs font-semibold text-slate-100 inline-flex items-center gap-1.5 pointer-events-auto cursor-pointer">
+        <span class="thanks-heart" aria-hidden="true">♥</span>
+        <span data-i18n="transport.thanksBtn">Thanks</span>
+    </a>
+
     <!-- Top Navigation & Auto-Zoom Transport Bar -->
-    <header id="topHeaderBar" class="fixed top-2.5 left-2.5 right-2.5 md:top-3.5 md:left-4 md:right-4 z-20 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-2 pointer-events-none transition-opacity duration-300">
+    <header id="topHeaderBar" class="z-20 flex flex-col xl:flex-row xl:flex-wrap items-stretch xl:items-center justify-between gap-2 pointer-events-none transition-opacity duration-300">
         
         <!-- Brand & Live Telemetry -->
-        <div class="glass-panel rounded-2xl px-3.5 py-2 flex flex-wrap items-center justify-between xl:justify-start gap-3 pointer-events-auto">
-            <div class="flex items-center gap-2.5">
-                <div id="brandStatusDot" class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_12px_#38bdf8]"></div>
+        <div class="glass-panel rounded-2xl px-4 py-2 flex flex-wrap items-center justify-between xl:justify-start gap-3 pointer-events-auto">
+            <div class="flex items-center gap-3">
+                <div id="brandStatusDot" class="w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_12px_#38bdf8]"></div>
                 <div>
-                    <div class="text-[9px] mono tracking-widest uppercase text-sky-400 font-semibold" data-i18n="app.subtitle">CONTINUOUS WORLD // DISCRETE MODEL</div>
-                    <h1 class="text-xs md:text-sm font-bold tracking-tight text-white flex items-center gap-1.5">
+                    <div class="t-2xs mono tracking-widest uppercase text-sky-400 font-semibold" data-i18n="app.subtitle">CONTINUOUS WORLD // DISCRETE MODEL</div>
+                    <h1 class="t-xs md:t-sm font-bold tracking-tight text-white flex items-center gap-2">
                         <span data-i18n="app.title">MORPHOGENESIS</span>
-                        <span id="seedBadge" class="text-[10px] mono font-normal px-1.5 py-0.5 rounded bg-slate-800/90 text-emerald-300 border border-emerald-500/30">#SEED</span>
-                        <span id="devBadge" class="text-[9px] mono font-semibold px-2 py-0.5 rounded bg-purple-500/30 text-purple-200 border border-purple-400/60 shadow-[0_0_12px_rgba(168,85,247,0.35)]" data-i18n="env.devBadge">DEV // morphogenesis.html</span>
-                        <a href="/" title="Switch to Production Endpoint" class="text-[9px] mono px-1.5 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/35 text-sky-300 border border-sky-400/40 transition" data-i18n="env.switchToProd">Prod (/)</a>
+                        <span id="seedBadge" class="t-xs mono font-normal px-2 py-1 rounded-md bg-white/5 text-slate-200 border border-white/15">#SEED</span>
+                        <span id="devBadge" class="t-2xs mono font-semibold px-2 py-1 rounded bg-white/5 text-slate-300 border border-white/15" data-i18n="env.devBadge">DEV // morphogenesis.html</span>
+                        <a href="/" title="Switch to Production Endpoint" class="t-2xs mono px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/35 text-sky-300 border border-sky-400/40 transition" data-i18n="env.switchToProd">Prod (/)</a>
                     </h1>
                 </div>
             </div>
 
-            <div class="h-5 w-[1px] bg-slate-700/70 hidden sm:block"></div>
+            <div class="h-5 w-[1px] bg-white/15 hidden sm:block"></div>
 
             <!-- Live Readouts -->
-            <div class="flex items-center gap-3 text-xs mono">
+            <div class="flex items-center gap-3 t-xs mono">
                 <div>
-                    <span id="dimensionLabel" class="text-slate-400 block text-[8px] uppercase">Model D</span>
-                    <span id="hudDimension" class="text-amber-300 font-semibold">D ≈ 1.585</span>
+                    <span id="dimensionLabel" class="text-slate-400 block t-2xs uppercase tracking-[0.08em]">Model D</span>
+                    <span id="hudDimension" class="text-slate-100 font-semibold">D ≈ 1.585</span>
                 </div>
                 <div>
-                    <span class="text-slate-400 block text-[8px] uppercase">Journey progress</span>
-                    <span id="hudZoom" class="text-sky-300 font-semibold">1.00 × 10⁰×</span>
+                    <span class="text-slate-400 block t-2xs uppercase tracking-[0.08em]">Journey progress</span>
+                    <span id="hudZoom" class="text-slate-100 font-semibold">1.00 × 10⁰×</span>
                 </div>
                 <div>
-                    <span class="text-slate-400 block text-[8px] uppercase" data-i18n="readouts.depth">Depth (Z)</span>
-                    <span id="hudDepthZ" class="text-purple-300 font-semibold">0.0 / 1025</span>
+                    <span class="text-slate-400 block t-2xs uppercase tracking-[0.08em]" data-i18n="readouts.depth">Depth (Z)</span>
+                    <span id="hudDepthZ" class="text-slate-100 font-semibold">0.0 / 1025</span>
                 </div>
                 <div>
-                    <span class="text-slate-400 block text-[8px] uppercase" data-i18n="readouts.runtime">Runtime (1x)</span>
-                    <span id="hudRuntime" class="text-emerald-300 font-semibold">00:00 / 02:37</span>
+                    <span class="text-slate-400 block t-2xs uppercase tracking-[0.08em]" data-i18n="readouts.runtime">Runtime (1x)</span>
+                    <span id="hudRuntime" class="text-slate-100 font-semibold">00:00 / 02:37</span>
                 </div>
             </div>
         </div>
 
         <!-- Stage Switcher, Palette Selector & Auto-Zoom Transport -->
-        <div class="glass-panel rounded-2xl p-1.5 flex flex-wrap items-center justify-between xl:justify-end gap-1.5 pointer-events-auto">
-            <button id="tabStage1" type="button" onclick="jumpToStage(0)" class="glass-pill active px-2.5 py-1.5 rounded-xl text-left flex items-center gap-1.5 cursor-pointer">
-                <span class="w-5 h-5 rounded-md bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-[10px] mono font-bold text-sky-300">I</span>
+        <div class="glass-panel rounded-2xl p-2 flex flex-wrap items-center justify-between xl:justify-end gap-2 pointer-events-auto">
+            <button id="tabStage1" type="button" onclick="jumpToStage(0)" class="glass-pill active px-3 py-2 rounded-xl text-left flex items-center gap-2 cursor-pointer">
+                <span class="w-5 h-5 rounded-md bg-white/5 border border-white/15 flex items-center justify-center t-xs mono font-bold text-slate-300">I</span>
                 <div class="leading-tight">
-                    <div class="text-[10px] font-semibold text-white" data-i18n="stages.stage1Title">Exact Fractals</div>
-                    <div class="text-[8px] mono text-slate-400" data-i18n="stages.stage1Sub">2D→3D SDF</div>
+                    <div class="t-xs font-semibold text-white" data-i18n="stages.stage1Title">Exact Fractals</div>
+                    <div class="t-2xs mono text-slate-400" data-i18n="stages.stage1Sub">2D→3D SDF</div>
                 </div>
             </button>
 
-            <button id="tabStage2" type="button" onclick="jumpToStage(350)" class="glass-pill px-2.5 py-1.5 rounded-xl text-left flex items-center gap-1.5 cursor-pointer">
-                <span class="w-5 h-5 rounded-md bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-[10px] mono font-bold text-amber-300">II</span>
+            <button id="tabStage2" type="button" onclick="jumpToStage(350)" class="glass-pill px-3 py-2 rounded-xl text-left flex items-center gap-2 cursor-pointer">
+                <span class="w-5 h-5 rounded-md bg-white/5 border border-white/15 flex items-center justify-center t-xs mono font-bold text-slate-300">II</span>
                 <div class="leading-tight">
-                    <div class="text-[10px] font-semibold text-white" data-i18n="stages.stage2Title">Binary tile model</div>
-                    <div class="text-[8px] mono text-slate-400" data-i18n="stages.stage2Sub">Sampling a continuous field</div>
+                    <div class="t-xs font-semibold text-white" data-i18n="stages.stage2Title">Binary tile model</div>
+                    <div class="t-2xs mono text-slate-400" data-i18n="stages.stage2Sub">Sampling a continuous field</div>
                 </div>
             </button>
 
-            <button id="tabStage3" type="button" onclick="jumpToStage(715)" class="glass-pill px-2.5 py-1.5 rounded-xl text-left flex items-center gap-1.5 cursor-pointer">
-                <span class="w-5 h-5 rounded-md bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-[10px] mono font-bold text-emerald-300">III</span>
+            <button id="tabStage3" type="button" onclick="jumpToStage(715)" class="glass-pill px-3 py-2 rounded-xl text-left flex items-center gap-2 cursor-pointer">
+                <span class="w-5 h-5 rounded-md bg-white/5 border border-white/15 flex items-center justify-center t-xs mono font-bold text-slate-300">III</span>
                 <div class="leading-tight">
-                    <div class="text-[10px] font-semibold text-white" data-i18n="stages.stage3Title">Organic Continuity</div>
-                    <div class="text-[8px] mono text-slate-400" data-i18n="stages.stage3Sub">Coast→Beach Crowd→Lungs</div>
+                    <div class="t-xs font-semibold text-white" data-i18n="stages.stage3Title">Organic Continuity</div>
+                    <div class="t-2xs mono text-slate-400" data-i18n="stages.stage3Sub">Coast→Beach Crowd→Lungs</div>
                 </div>
             </button>
 
-            <div class="h-5 w-[1px] bg-slate-700/70 hidden md:block mx-0.5"></div>
+            <div class="h-5 w-[1px] bg-white/15 hidden md:block mx-1"></div>
 
             <!-- Quick Top-Bar Color Palette Selector -->
-            <div class="flex items-center gap-1 bg-slate-900/90 border border-slate-700/80 rounded-xl px-2 py-1" title="Choose Color Palette at Start of Auto-Zoom">
-                <span class="text-[9px] mono uppercase text-slate-400 hidden sm:inline">Palette:</span>
-                <select id="topPaletteSelect" onchange="changePalette(this.value)" class="bg-transparent text-[10px] mono text-sky-300 font-semibold focus:outline-none cursor-pointer">
-                    <option value="0" class="bg-slate-900 text-white">0 // Cyber-Sierpinski Neon</option>
-                    <option value="1" class="bg-slate-900 text-white">1 // Bioluminescent Abyss</option>
-                    <option value="2" class="bg-slate-900 text-white">2 // Brutalist Obsidian & Amber</option>
-                    <option value="3" class="bg-slate-900 text-white">3 // Boreal Fjord & Lichen</option>
-                    <option value="4" class="bg-slate-900 text-white">4 // Hyperbolic Infrared</option>
-                    <option value="5" class="bg-slate-900 text-white">5 // Quantum Sapphire & Gold</option>
-                    <option value="6" class="bg-slate-900 text-white">6 // Chlorophyll & Copper</option>
-                    <option value="7" class="bg-slate-900 text-white">7 // Ultraviolet Singularity</option>
+            <div class="flex items-center gap-1 bg-white/5 border border-white/10 rounded-xl px-2 py-1" title="Choose Color Palette at Start of Auto-Zoom">
+                <span class="t-2xs mono uppercase tracking-[0.08em] text-slate-400 hidden sm:inline">Palette:</span>
+                <select id="topPaletteSelect" onchange="changePalette(this.value)" class="bg-transparent t-xs mono text-slate-100 font-semibold focus:outline-none cursor-pointer rounded-md px-1 py-1">
+                    <option value="0" class="bg-[#101621] text-white">0 // Cyber-Sierpinski Neon</option>
+                    <option value="1" class="bg-[#101621] text-white">1 // Bioluminescent Abyss</option>
+                    <option value="2" class="bg-[#101621] text-white">2 // Brutalist Obsidian & Amber</option>
+                    <option value="3" class="bg-[#101621] text-white">3 // Boreal Fjord & Lichen</option>
+                    <option value="4" class="bg-[#101621] text-white">4 // Hyperbolic Infrared</option>
+                    <option value="5" class="bg-[#101621] text-white">5 // Quantum Sapphire & Gold</option>
+                    <option value="6" class="bg-[#101621] text-white">6 // Chlorophyll & Copper</option>
+                    <option value="7" class="bg-[#101621] text-white">7 // Ultraviolet Singularity</option>
                 </select>
             </div>
 
             <!-- Prominent Start / Pause Auto-Zoom Button + Speed Presets -->
-            <div class="flex items-center gap-1 bg-slate-950/85 border border-slate-800/90 rounded-xl p-1">
-                <button id="cruiseBtn" type="button" onclick="toggleCruise()" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-emerald-500/30 to-sky-500/30 hover:from-emerald-500/45 hover:to-sky-500/45 border border-emerald-400/60 text-emerald-200 text-xs font-semibold flex items-center gap-1.5 transition shadow-[0_0_15px_rgba(16,185,129,0.25)] cursor-pointer">
-                    <span id="cruiseIcon" class="text-emerald-300">▶</span>
+            <div class="flex items-center gap-1 bg-black/30 border border-white/10 rounded-xl p-1">
+                <button id="cruiseBtn" type="button" onclick="toggleCruise()" class="px-3 py-2 rounded-lg t-xs font-semibold flex items-center gap-2 cursor-pointer">
+                    <span id="cruiseIcon" class="text-sky-200">▶</span>
                     <span id="cruiseLabel" data-i18n="transport.start">Start Auto-Zoom</span>
                 </button>
-                <div class="flex items-center gap-0.5 px-1">
-                    <button type="button" onclick="setCruiseSpeed(0.5)" id="spd05" class="speed-pill px-1.5 py-1 rounded text-[9px] mono text-slate-400 hover:text-white transition cursor-pointer">0.5x</button>
-                    <button type="button" onclick="setCruiseSpeed(1.0)" id="spd10" class="speed-pill px-1.5 py-1 rounded text-[9px] mono bg-sky-500/30 text-sky-200 border border-sky-400/50 transition cursor-pointer">1x</button>
-                    <button type="button" onclick="setCruiseSpeed(2.0)" id="spd20" class="speed-pill px-1.5 py-1 rounded text-[9px] mono text-slate-400 hover:text-white transition cursor-pointer">2x</button>
-                    <button type="button" onclick="setCruiseSpeed(4.0)" id="spd40" class="speed-pill px-1.5 py-1 rounded text-[9px] mono text-slate-400 hover:text-white transition cursor-pointer">4x</button>
+                <div class="flex items-center gap-1 px-1">
+                    <button type="button" onclick="setCruiseSpeed(0.5)" id="spd05" class="speed-pill px-2 py-1 rounded t-2xs mono text-slate-400 hover:text-white transition cursor-pointer">0.5x</button>
+                    <button type="button" onclick="setCruiseSpeed(1.0)" id="spd10" class="speed-pill px-2 py-1 rounded t-2xs mono bg-sky-500/20 text-sky-200 border border-sky-400/40 transition cursor-pointer">1x</button>
+                    <button type="button" onclick="setCruiseSpeed(2.0)" id="spd20" class="speed-pill px-2 py-1 rounded t-2xs mono text-slate-400 hover:text-white transition cursor-pointer">2x</button>
+                    <button type="button" onclick="setCruiseSpeed(4.0)" id="spd40" class="speed-pill px-2 py-1 rounded t-2xs mono text-slate-400 hover:text-white transition cursor-pointer">4x</button>
                 </div>
-                <button type="button" onclick="reverseCruiseDir()" id="dirBtn" title="Toggle Zoom Direction (In / Out)" class="px-1.5 py-1 rounded bg-slate-800/90 hover:bg-slate-700 text-[10px] mono text-sky-300 border border-slate-700 transition cursor-pointer" data-i18n="transport.dirIn">
+                <button type="button" onclick="reverseCruiseDir()" id="dirBtn" title="Toggle Zoom Direction (In / Out)" class="px-2 py-1 rounded bg-white/5 hover:bg-white/10 t-xs mono text-slate-300 border border-white/15 transition cursor-pointer" data-i18n="transport.dirIn">
                     ↓ In
                 </button>
             </div>
 
             <!-- Action Buttons -->
             <div class="flex items-center gap-1">
-                <button id="topZenBtn" type="button" onclick="toggleZenMode(true)" title="Pure Zen Mode: Hide All Controls Except Center Auto-Zoom (Shortcut: Z)" class="px-2.5 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/60 text-sky-200 text-[11px] font-semibold flex items-center gap-1 transition shadow-[0_0_12px_rgba(56,189,248,0.25)] cursor-pointer">
-                    <span>🧘</span>
+                <button id="topZenBtn" type="button" onclick="toggleZenMode(true)" title="Pure Zen Mode: Hide All Controls Except Center Auto-Zoom (Shortcut: Z)" class="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 t-xs font-medium transition cursor-pointer">
                     <span>Zen Mode</span>
                 </button>
 
-                <button type="button" onclick="reseedApp()" title="Generate New Procedural Genome Seed" class="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-200 text-[11px] font-medium flex items-center gap-1 transition cursor-pointer">
-                    <span>🎲</span>
+                <button type="button" onclick="reseedApp()" title="Generate New Procedural Genome Seed" class="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 t-xs font-medium flex items-center gap-1 transition cursor-pointer">
                     <span class="hidden sm:inline" data-i18n="transport.mutateBtn">Mutate</span>
                 </button>
 
-                <button type="button" onclick="toggleControlPanel()" id="topToggleUIBtn" title="Hide or Show Bottom Panels" class="px-2.5 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600/70 text-slate-200 text-[11px] mono font-medium transition cursor-pointer" data-i18n="transport.hideBottomUI">
-                    Hide Bottom UI
+                <button id="audio-toggle" type="button" aria-pressed="true" title="Sound preference for auto-zoom scoring" data-i18n-title="audio.title" class="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 t-xs mono transition cursor-pointer">
+                    Audio: On
                 </button>
 
-                <button type="button" onclick="openFlyModal()" title="Deploy to Fly.io" class="px-2.5 py-1.5 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400/50 text-purple-200 text-[11px] font-medium flex items-center gap-1 transition cursor-pointer">
-                    <span>🚀</span>
-                    <span class="hidden md:inline">Fly.io</span>
+                <button type="button" onclick="toggleControlPanel()" id="topToggleUIBtn" title="Hide or Show Bottom Panels" class="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 t-xs mono font-medium transition cursor-pointer" data-i18n="transport.hideBottomUI">
+                    Hide Bottom UI
                 </button>
             </div>
         </div>
     </header>
 
     <!-- Floating Restore Bottom UI Button (Visible when Bottom UI is hidden, but NOT in Zen Mode) -->
-    <button id="floatingShowUIBtn" type="button" onclick="toggleControlPanel()" class="ui-force-hidden fixed bottom-4 right-4 z-30 glass-panel px-3.5 py-2 rounded-xl text-xs mono text-sky-300 hover:text-white border border-sky-500/40 flex items-center gap-2 shadow-lg pointer-events-auto transition cursor-pointer" data-i18n="transport.showBottomUIFloating">
+    <button id="floatingShowUIBtn" type="button" onclick="toggleControlPanel()" class="ui-force-hidden fixed bottom-4 right-4 z-30 glass-panel px-4 py-2 t-xs mono text-slate-100 hover:text-white flex items-center gap-2 pointer-events-auto transition cursor-pointer" data-i18n="transport.showBottomUIFloating">
         ▲ Show Bottom UI & Controls
     </button>
 
     <!-- Bottom HUD: Concept Card + 16-Phase Stepper + Lab Controls -->
-    <footer id="bottomHudContainer" class="fixed bottom-3 left-3 right-3 md:bottom-4 md:left-4 md:right-4 z-20 flex flex-col lg:flex-row items-stretch lg:items-end justify-between gap-3 pointer-events-none">
+    <footer id="bottomHudContainer" class="fixed bottom-4 left-4 right-4 md:bottom-4 md:left-4 md:right-4 z-20 flex flex-col lg:flex-row lg:flex-nowrap items-stretch lg:items-end justify-between gap-3 pointer-events-none">
         
         <!-- Left Concept & 16-Phase Morphogenesis Stepper -->
-        <div id="infoCard" class="glass-panel rounded-2xl p-3.5 max-w-2xl pointer-events-auto transition-all duration-300">
+        <div id="infoCard" class="glass-panel rounded-2xl p-4 max-w-2xl pointer-events-auto transition-all duration-300">
             <div class="flex items-center justify-between gap-2 mb-1">
-                <span id="stageTag" class="text-[9px] mono uppercase tracking-widest px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30">
+                <span id="stageTag" class="t-2xs mono uppercase tracking-widest px-2 py-1 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30">
                     STAGE I // EXACT SELF-SIMILARITY (2D → 3D SDF)
                 </span>
-                <span id="stageSubTag" class="text-[10px] mono text-slate-400" data-i18n="controls.scrollHint">Scroll / Pinch or Click Any Phase</span>
+                <span id="stageSubTag" class="t-xs mono text-slate-400" data-i18n="controls.scrollHint">Scroll / Pinch or Click Any Phase</span>
             </div>
-            <h2 id="stageTitle" class="text-sm md:text-base font-bold text-white mb-0.5">
+            <h2 id="stageTitle" class="t-sm md:t-md font-bold text-white mb-1">
                 Phase 1: Koch Snowflake → Sierpinski
             </h2>
-            <p id="stageDesc" class="text-[11px] text-slate-300 leading-relaxed mb-2">
-                Begins with a complete equilateral triangle ($N=0$) and carves out the Sierpinski Gasket one recursion step at a time ($N=1 \rightarrow 8, D = \ln 3 / \ln 2 \approx 1.585$) before extruding into a 3D Pyramid, Menger Sponge, and Mandelbulb.
+            <p id="stageDesc" class="t-xs text-slate-300 leading-relaxed mb-3">
+                Begins with a complete equilateral triangle ($N=0$) and carves out the Sierpinski Gasket one recursion step at a time ($N=1 \\rightarrow 8, D = \\ln 3 / \\ln 2 \\approx 1.585$) before extruding into a 3D Pyramid, Menger Sponge, and Mandelbulb.
             </p>
 
             <!-- Interactive 16-Phase Morphogenesis Breadcrumb Bar -->
-            <div class="grid grid-cols-4 sm:grid-cols-8 gap-1 pt-1.5 border-t border-slate-800/80 text-[8px] mono">
+            <div class="grid grid-cols-4 sm:grid-cols-8 gap-1 pt-2 border-t border-white/10 t-2xs mono">
                 <button type="button" onclick="jumpToStage(0)" id="stepP1" class="px-1 py-1 rounded bg-sky-500/25 border border-sky-400/60 text-sky-200 truncate text-center transition cursor-pointer">1.Sierp 2D</button>
-                <button type="button" onclick="jumpToStage(55)" id="stepP2" class="px-1 py-1 rounded bg-slate-900/70 border border-slate-800 text-slate-400 truncate text-center transition cursor-pointer">2.Pyramid3D</button>
-                <button type="button" onclick="jumpToStage(95)" id="stepP3" class="px-1 py-1 rounded bg-slate-900/70 border border-slate-800 text-slate-400 truncate text-center transition cursor-pointer">3.Menger3D</button>
-                <button type="button" onclick="jumpToStage(135)" id="stepP4" class="px-1 py-1 rounded bg-slate-900/70 border border-slate-800 text-slate-400 truncate text-center transition cursor-pointer">4.Mandelbulb</button>
-                <button type="button" onclick="jumpToStage(168)" id="stepP5" class="px-1 py-1 rounded bg-slate-900/70 border border-slate-800 text-slate-400 truncate text-center transition cursor-pointer">5.FacetPlane</button>
-                <button type="button" onclick="jumpToStage(225)" id="stepP5b" class="px-1 py-1 rounded bg-slate-900/70 border border-slate-800 text-slate-400 truncate text-center transition cursor-pointer" title="Coast, crowd, platform leaders and hair roots before classification">5b.Coast→Leaders</button>
-                <button type="button" onclick="jumpToStage(350)" id="stepP6" class="px-1 py-1 rounded bg-slate-900/70 border border-slate-800 text-slate-400 truncate text-center transition cursor-pointer" title="Einstein Hat 0/1 Conway's Game of Life Cellular Automaton">6.Hat 0/1 Life</button>
-                <button type="button" onclick="jumpToStage(450)" id="stepP7" class="px-1 py-1 rounded bg-slate-900/70 border border-slate-800 text-slate-400 truncate text-center transition cursor-pointer" title="Standard 3D Prismatic Extrusion of Einstein Hat Plane">7.3D Hat Slab</button>
-                <button type="button" onclick="jumpToStage(550)" id="stepP8" class="px-1 py-1 rounded bg-slate-900/70 border border-slate-800 text-slate-400 truncate text-center transition cursor-pointer" title="Skyscraper City Skyline Extrusion">8.CitySkyline</button>
-                <button type="button" onclick="jumpToStage(645)" id="stepP9" class="px-1 py-1 rounded bg-slate-900/70 border border-slate-800 text-slate-400 truncate text-center transition cursor-pointer" title="True 3D Aperiodic Monotile Polyhedra + 3D Text">9.True3D Hat</button>
-                <button type="button" onclick="jumpToStage(725)" id="stepP10" class="px-1 py-1 rounded bg-slate-900/70 border border-slate-800 text-slate-400 truncate text-center transition cursor-pointer">10.CoastChart</button>
-                <button type="button" onclick="jumpToStage(795)" id="stepP11" class="px-1 py-1 rounded bg-slate-900/70 border border-slate-800 text-slate-400 truncate text-center transition cursor-pointer">11.BeachTree</button>
-                <button type="button" onclick="jumpToStage(865)" id="stepP12" class="px-1 py-1 rounded bg-slate-900/70 border border-slate-800 text-slate-400 truncate text-center transition cursor-pointer">12.Crowd</button>
-                <button type="button" onclick="jumpToStage(925)" id="stepP13" class="px-1 py-1 rounded bg-slate-900/70 border border-slate-800 text-slate-400 truncate text-center transition cursor-pointer">13.SingleHead</button>
-                <button type="button" onclick="jumpToStage(990)" id="stepP14" class="px-1 py-1 rounded bg-slate-900/70 border border-slate-800 text-slate-400 truncate text-center transition cursor-pointer">14.BrainNet</button>
-                <button type="button" onclick="jumpToStage(1060)" id="stepP15" class="px-1 py-1 rounded bg-slate-900/70 border border-slate-800 text-slate-400 truncate text-center transition cursor-pointer" title="Bilateral Lung Lobes & Bronchial Airway Tree">15.Lungs</button>
-                <button type="button" onclick="jumpToStage(1120)" id="stepP16" class="px-1 py-1 rounded bg-slate-900/70 border border-slate-800 text-slate-400 truncate text-center transition cursor-pointer" title="3D Alveoli Sac Clusters & Blood Oxygenation">16.Alveoli</button>
-            </div>
-            <div class="grid grid-cols-5 gap-1.5 pt-2 mt-1.5 border-t border-slate-600 text-[9px] mono">
-                  <button id="audio-toggle" style="
-                      position: fixed; bottom: 20px; right: 20px; z-index: 100;
-                      background: rgba(10, 10, 15, 0.7); color: #e0e0e0;
-                      border: 1px solid rgba(255,255,255,0.2); border-radius: 6px;
-                      padding: 8px 14px; font-family: monospace; cursor: pointer;
-                      backdrop-filter: blur(6px); ">
-                   🔇 Audio: Off
-                </button>
+                <button type="button" onclick="jumpToStage(55)" id="stepP2" class="px-1 py-1 rounded bg-white/5 border border-white/10 text-slate-400 truncate text-center transition cursor-pointer">2.Pyramid3D</button>
+                <button type="button" onclick="jumpToStage(95)" id="stepP3" class="px-1 py-1 rounded bg-white/5 border border-white/10 text-slate-400 truncate text-center transition cursor-pointer">3.Menger3D</button>
+                <button type="button" onclick="jumpToStage(135)" id="stepP4" class="px-1 py-1 rounded bg-white/5 border border-white/10 text-slate-400 truncate text-center transition cursor-pointer">4.Mandelbulb</button>
+                <button type="button" onclick="jumpToStage(168)" id="stepP5" class="px-1 py-1 rounded bg-white/5 border border-white/10 text-slate-400 truncate text-center transition cursor-pointer">5.FacetPlane</button>
+                <button type="button" onclick="jumpToStage(225)" id="stepP5b" class="px-1 py-1 rounded bg-white/5 border border-white/10 text-slate-400 truncate text-center transition cursor-pointer" title="Coast, crowd, platform leaders and hair roots before classification">5b.Coast→Leaders</button>
+                <button type="button" onclick="jumpToStage(350)" id="stepP6" class="px-1 py-1 rounded bg-white/5 border border-white/10 text-slate-400 truncate text-center transition cursor-pointer" title="Einstein Hat 0/1 Conway's Game of Life Cellular Automaton">6.Hat 0/1 Life</button>
+                <button type="button" onclick="jumpToStage(450)" id="stepP7" class="px-1 py-1 rounded bg-white/5 border border-white/10 text-slate-400 truncate text-center transition cursor-pointer" title="Standard 3D Prismatic Extrusion of Einstein Hat Plane">7.3D Hat Slab</button>
+                <button type="button" onclick="jumpToStage(550)" id="stepP8" class="px-1 py-1 rounded bg-white/5 border border-white/10 text-slate-400 truncate text-center transition cursor-pointer" title="Skyscraper City Skyline Extrusion">8.CitySkyline</button>
+                <button type="button" onclick="jumpToStage(645)" id="stepP9" class="px-1 py-1 rounded bg-white/5 border border-white/10 text-slate-400 truncate text-center transition cursor-pointer" title="True 3D Aperiodic Monotile Polyhedra + 3D Text">9.True3D Hat</button>
+                <button type="button" onclick="jumpToStage(725)" id="stepP10" class="px-1 py-1 rounded bg-white/5 border border-white/10 text-slate-400 truncate text-center transition cursor-pointer">10.CoastChart</button>
+                <button type="button" onclick="jumpToStage(795)" id="stepP11" class="px-1 py-1 rounded bg-white/5 border border-white/10 text-slate-400 truncate text-center transition cursor-pointer">11.BeachTree</button>
+                <button type="button" onclick="jumpToStage(865)" id="stepP12" class="px-1 py-1 rounded bg-white/5 border border-white/10 text-slate-400 truncate text-center transition cursor-pointer">12.Crowd</button>
+                <button type="button" onclick="jumpToStage(925)" id="stepP13" class="px-1 py-1 rounded bg-white/5 border border-white/10 text-slate-400 truncate text-center transition cursor-pointer">13.SingleHead</button>
+                <button type="button" onclick="jumpToStage(990)" id="stepP14" class="px-1 py-1 rounded bg-white/5 border border-white/10 text-slate-400 truncate text-center transition cursor-pointer">14.BrainNet</button>
+                <button type="button" onclick="jumpToStage(1060)" id="stepP15" class="px-1 py-1 rounded bg-white/5 border border-white/10 text-slate-400 truncate text-center transition cursor-pointer" title="Bilateral Lung Lobes & Bronchial Airway Tree">15.Lungs</button>
+                <button type="button" onclick="jumpToStage(1120)" id="stepP16" class="px-1 py-1 rounded bg-white/5 border border-white/10 text-slate-400 truncate text-center transition cursor-pointer" title="3D Alveoli Sac Clusters & Blood Oxygenation">16.Alveoli</button>
             </div>
             <!-- Active Seed Genome Strip -->
-            <div class="grid grid-cols-5 gap-1.5 pt-2 mt-1.5 border-t border-slate-800/80 text-[9px] mono">
-                <div class="bg-slate-900/70 rounded px-2 py-1 border border-slate-800">
-                    <span class="text-slate-500 block">PALETTE</span>
-                    <span id="genePalette" class="text-sky-300 font-medium truncate block">Cyber-Neon</span>
+            <div class="grid grid-cols-5 gap-2 pt-3 mt-2 border-t border-white/10 t-2xs mono">
+                <div class="bg-white/5 rounded px-2 py-1 border border-white/10">
+                    <span class="text-slate-400 block tracking-[0.08em]">PALETTE</span>
+                    <span id="genePalette" class="text-slate-100 font-medium truncate block">Cyber-Neon</span>
                 </div>
-                <div class="bg-slate-900/70 rounded px-2 py-1 border border-slate-800">
-                    <span class="text-slate-500 block">3D BULB</span>
-                    <span id="geneSymmetry" class="text-purple-300 font-medium truncate block">Power-8</span>
+                <div class="bg-white/5 rounded px-2 py-1 border border-white/10">
+                    <span class="text-slate-400 block tracking-[0.08em]">3D BULB</span>
+                    <span id="geneSymmetry" class="text-slate-100 font-medium truncate block">Power-8</span>
                 </div>
-                <div class="bg-slate-900/70 rounded px-2 py-1 border border-slate-800">
-                    <span class="text-slate-500 block">0/1 LIFE TICK</span>
-                    <span id="geneValley" class="text-rose-300 font-medium truncate block">Gen #0</span>
+                <div class="bg-white/5 rounded px-2 py-1 border border-white/10">
+                    <span class="text-slate-400 block tracking-[0.08em]">0/1 LIFE TICK</span>
+                    <span id="geneValley" class="text-slate-100 font-medium truncate block">Gen #0</span>
                 </div>
-                <div class="bg-slate-900/70 rounded px-2 py-1 border border-slate-800">
-                    <span class="text-slate-500 block">HAT TILES</span>
-                    <span id="geneHatRatio" class="text-amber-300 font-medium truncate block">Seeded tile patch</span>
+                <div class="bg-white/5 rounded px-2 py-1 border border-white/10">
+                    <span class="text-slate-400 block tracking-[0.08em]">HAT TILES</span>
+                    <span id="geneHatRatio" class="text-slate-100 font-medium truncate block">Seeded tile patch</span>
                 </div>
-                <div class="bg-slate-900/70 rounded px-2 py-1 border border-slate-800">
-                    <span class="text-slate-500 block">COAST HURST</span>
-                    <span id="geneHurst" class="text-emerald-300 font-medium truncate block">H = 0.78</span>
+                <div class="bg-white/5 rounded px-2 py-1 border border-white/10">
+                    <span class="text-slate-400 block tracking-[0.08em]">COAST HURST</span>
+                    <span id="geneHurst" class="text-slate-100 font-medium truncate block">H = 0.78</span>
                 </div>
             </div>
         </div>
 
         <!-- Right Interactive Scrubber & Lab Controls -->
-        <div id="rightControlsCard" class="glass-panel rounded-2xl p-3.5 w-full lg:w-[460px] pointer-events-auto flex flex-col gap-2.5">
+        <div id="rightControlsCard" class="glass-panel rounded-2xl p-4 w-full lg:w-[460px] pointer-events-auto flex flex-col gap-3">
             <!-- Master Zoom Scrubber (0 to 1025) -->
             <div>
-                <div class="flex justify-between text-[10px] mono mb-1">
-                    <span class="text-sky-300" data-i18n="controls.fractalsHeader">I: 3D FRACTALS</span>
-                    <span class="text-amber-300" data-i18n="controls.einsteinHeader">II: EINSTEIN 0/1 LIFE & 3D</span>
-                    <span class="text-emerald-300" data-i18n="controls.bioHeader">III: COAST→BEACH CROWD→LUNGS</span>
+                <div class="flex justify-between t-xs mono mb-1">
+                    <span class="text-slate-300" data-i18n="controls.fractalsHeader">I: 3D FRACTALS</span>
+                    <span class="text-slate-300" data-i18n="controls.einsteinHeader">II: EINSTEIN 0/1 LIFE & 3D</span>
+                    <span class="text-slate-300" data-i18n="controls.bioHeader">III: COAST→BEACH CROWD→LUNGS</span>
                 </div>
                 <input id="zoomScrubber" type="range" min="0" max="1155" step="0.1" value="0" oninput="onScrubberInput(this.value)" aria-label="Journey position">
-                <div class="flex justify-between text-[9px] mono text-slate-500 mt-0.5">
+                <div class="flex flex-wrap justify-between gap-x-4 gap-y-1 t-2xs mono text-slate-400 mt-1">
                     <span>Z=0</span>
                     <span>Z=180 (Coast)</span>
                     <span>Z=310 (Tiles)</span>
@@ -486,35 +811,35 @@
             </div>
 
             <!-- Interactive Einstein 0/1 Binary Life & Discomfort Controls -->
-            <div class="grid grid-cols-2 gap-2 pt-1.5 border-t border-slate-800/80 text-[10px]">
+            <div class="grid grid-cols-2 gap-2 pt-2 border-t border-white/10 t-xs">
                 <div>
                     <div class="flex justify-between mono mb-1">
                         <span class="text-slate-400" data-i18n="controls.complexity">Complexity / Octave</span>
-                        <span id="lblComplexity" class="text-sky-300">1.00x</span>
+                        <span id="lblComplexity" class="text-slate-100">1.00x</span>
                     </div>
                     <input id="sliderComplexity" type="range" min="0.5" max="1.8" step="0.05" value="1.0" oninput="updateComplexity(this.value)">
                 </div>
                 <div>
                     <div class="flex justify-between mono mb-1">
                         <span class="text-slate-400" data-i18n="controls.lifeSpeed">Tile rule speed</span>
-                        <span id="lblLifeSpeed" class="text-rose-300">2.5 Hz</span>
+                        <span id="lblLifeSpeed" class="text-slate-100">2.5 Hz</span>
                     </div>
                     <input id="sliderLifeSpeed" type="range" min="0.0" max="8.0" step="0.5" value="2.5" oninput="updateLifeSpeed(this.value)">
                 </div>
             </div>
 
             <!-- Quick Toggles for Binary Life, Randomize 0/1, 3D Text & Color Drift -->
-            <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-slate-800/80 text-[10px] mono">
-                <button type="button" onclick="randomizeBinaryLife()" class="px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-200 transition cursor-pointer" data-i18n="controls.randomizeLife">
-                    ⚡ Reseed tile states
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10 t-xs mono">
+                <button type="button" onclick="randomizeBinaryLife()" class="px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 transition cursor-pointer" data-i18n="controls.randomizeLife">
+                    Reseed tile states
                 </button>
-                <button id="btnToggleLife" type="button" onclick="toggleBinaryLifeRule()" class="px-2 py-1 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 transition cursor-pointer" data-i18n="controls.lifeOn">
+                <button id="btnToggleLife" type="button" onclick="toggleBinaryLifeRule()" class="px-2 py-1 rounded bg-sky-500/20 border border-sky-400/45 text-sky-100 transition cursor-pointer" data-i18n="controls.lifeOn">
                     Tile rule: ON
                 </button>
-                <button id="btnToggleDrift" type="button" onclick="toggleColorDrift()" class="px-2 py-1 rounded bg-slate-800 border border-slate-700 text-slate-300 transition cursor-pointer" data-i18n="controls.colorsStatic">
+                <button id="btnToggleDrift" type="button" onclick="toggleColorDrift()" class="px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/15 text-slate-300 transition cursor-pointer" data-i18n="controls.colorsStatic">
                     Colors: Static
                 </button>
-                <button id="bottomHideUIBtn" type="button" onclick="toggleControlPanel()" class="px-2 py-1 rounded bg-slate-800/90 hover:bg-slate-700 text-sky-300 border border-slate-700 transition cursor-pointer" data-i18n="controls.hideUI">
+                <button id="bottomHideUIBtn" type="button" onclick="toggleControlPanel()" class="px-2 py-1 rounded bg-white/5 hover:bg-white/10 text-slate-200 border border-white/15 transition cursor-pointer" data-i18n="controls.hideUI">
                     ▼ Hide UI
                 </button>
             </div>
@@ -522,25 +847,25 @@
     </footer>
 
     <!-- Fly.io Cloud Deployment Modal -->
-    <div id="flyModal" class="ui-force-hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
-        <div class="glass-panel rounded-2xl max-w-3xl w-full p-5 border border-purple-500/40 shadow-2xl max-h-[90vh] flex flex-col">
-            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+    <div id="flyModal" class="ui-force-hidden fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-md p-4">
+        <div class="glass-panel max-w-3xl w-full p-5 max-h-[90vh] flex flex-col">
+            <div class="flex items-center justify-between pb-3 border-b border-white/10">
                 <div>
-                    <span class="text-[10px] mono uppercase tracking-widest text-purple-400">CLOUD DEPLOYMENT KIT</span>
-                    <h3 class="text-base font-bold text-white">Deploy Morphogenesis Engine to Fly.io</h3>
+                    <span class="t-xs mono uppercase tracking-widest text-sky-400">CLOUD DEPLOYMENT KIT</span>
+                    <h3 class="t-md font-bold text-white">Deploy Morphogenesis Engine to Fly.io</h3>
                 </div>
-                <button type="button" onclick="closeFlyModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs mono cursor-pointer">✕ Close</button>
+                <button type="button" onclick="closeFlyModal()" class="px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 t-xs mono cursor-pointer">✕ Close</button>
             </div>
-            <div class="flex gap-2 my-3 text-xs mono">
-                <button type="button" onclick="switchFlyTab('dockerfile')" id="flyTab_dockerfile" class="px-3 py-1.5 rounded-lg bg-purple-500/30 border border-purple-400 text-white cursor-pointer">Dockerfile</button>
-                <button type="button" onclick="switchFlyTab('flytoml')" id="flyTab_flytoml" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 cursor-pointer">fly.toml</button>
-                <button type="button" onclick="switchFlyTab('server')" id="flyTab_server" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 cursor-pointer">server.js</button>
-                <button type="button" onclick="switchFlyTab('cli')" id="flyTab_cli" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 cursor-pointer">CLI Commands</button>
+            <div class="flex gap-2 my-3 t-xs mono">
+                <button type="button" onclick="switchFlyTab('dockerfile')" id="flyTab_dockerfile" class="px-3 py-2 rounded-lg bg-sky-500/20 border border-sky-400/45 text-white cursor-pointer">Dockerfile</button>
+                <button type="button" onclick="switchFlyTab('flytoml')" id="flyTab_flytoml" class="px-3 py-2 rounded-lg bg-white/5 border border-white/15 text-slate-300 cursor-pointer">fly.toml</button>
+                <button type="button" onclick="switchFlyTab('server')" id="flyTab_server" class="px-3 py-2 rounded-lg bg-white/5 border border-white/15 text-slate-300 cursor-pointer">server.js</button>
+                <button type="button" onclick="switchFlyTab('cli')" id="flyTab_cli" class="px-3 py-2 rounded-lg bg-white/5 border border-white/15 text-slate-300 cursor-pointer">CLI Commands</button>
             </div>
-            <pre id="flyCodeBlock" class="bg-slate-950/95 border border-slate-800 rounded-xl p-3.5 text-xs mono text-emerald-300 overflow-auto flex-1 select-all"></pre>
-            <div class="flex justify-between items-center pt-3 mt-3 border-t border-slate-800 text-xs">
-                <span id="copyConfirm" class="text-emerald-400 mono text-[11px]">Ready to copy deployment manifest.</span>
-                <button type="button" onclick="copyFlySnippet()" class="px-4 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold transition cursor-pointer">Copy Snippet</button>
+            <pre id="flyCodeBlock" class="bg-black/40 border border-white/10 rounded-xl p-4 t-xs mono text-sky-200 overflow-auto flex-1 select-all"></pre>
+            <div class="flex justify-between items-center pt-3 mt-3 border-t border-white/10 t-xs">
+                <span id="copyConfirm" class="text-sky-300 mono t-xs">Ready to copy deployment manifest.</span>
+                <button type="button" onclick="copyFlySnippet()" class="px-4 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/45 text-sky-100 font-semibold transition cursor-pointer">Copy Snippet</button>
             </div>
         </div>
     </div>
@@ -578,7 +903,14 @@
                 "hideBottomUI": "Hide Bottom UI",
                 "showBottomUI": "Show Bottom UI",
                 "showBottomUIFloating": "\u25b2 Show Bottom UI & Controls",
-                "flyBtn": "Fly.io"
+                "flyBtn": "Fly.io",
+                "thanksBtn": "Thanks",
+                "thanksTitle": "Support via Just a Thanks (opens in a new tab)"
+        },
+        "audio": {
+                "on": "Audio: On",
+                "off": "Audio: Off",
+                "title": "Sound preference for auto-zoom scoring"
         },
         "stages": {
                 "stage1Title": "Exact Fractals",
@@ -792,12 +1124,18 @@
 
             if (typeof updateHUDReadouts === 'function') updateHUDReadouts();
             if (typeof syncCruiseUI === 'function') syncCruiseUI();
+            if (typeof morphAudio !== 'undefined' && typeof audioBtn !== 'undefined' && audioBtn) {
+                audioBtn.textContent = morphAudio.wanted
+                    ? t('audio.on',  'Audio: On')
+                    : t('audio.off', 'Audio: Off');
+                audioBtn.setAttribute('aria-pressed', String(morphAudio.wanted));
+            }
             // Keep dev copy independent of the production locale file.
             document.querySelector('[data-i18n="app.subtitle"]').textContent = 'CONTINUOUS WORLD // DISCRETE MODEL';
             document.querySelector('[data-i18n="stages.stage2Title"]').textContent = 'Binary tile model';
             document.querySelector('[data-i18n="stages.stage2Sub"]').textContent = 'Sampling a continuous field';
             document.querySelector('[data-i18n="controls.lifeSpeed"]').textContent = 'Tile rule speed';
-            document.querySelector('[data-i18n="controls.randomizeLife"]').textContent = '⚡ Reseed tile states';
+            document.querySelector('[data-i18n="controls.randomizeLife"]').textContent = 'Reseed tile states';
             document.querySelector('[data-i18n="controls.lifeOn"]').textContent = 'Tile rule: ON';
             document.getElementById('geneHatRatio').textContent = 'Seeded tile patch';
             for (const phase of PHASES) {
@@ -1314,8 +1652,8 @@
             if (btn) {
                 btn.textContent = 'Tile rule: ' + (state.lifeEnabled ? 'ON' : 'PAUSED');
                 btn.className = state.lifeEnabled
-                    ? 'px-2 py-1 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 transition cursor-pointer'
-                    : 'px-2 py-1 rounded bg-slate-800 border border-slate-700 text-slate-400 transition cursor-pointer';
+                    ? 'px-2 py-1 rounded bg-sky-500/20 border border-sky-400/45 text-sky-100 transition cursor-pointer'
+                    : 'px-2 py-1 rounded bg-white/5 border border-white/15 text-slate-300 transition cursor-pointer';
             }
         }
 
@@ -3267,9 +3605,9 @@
                 const btn = document.getElementById('stepP' + i);
                 if (!btn) continue;
                 if (i === activePhase.id) {
-                    btn.className = 'px-1 py-1 rounded bg-sky-500/30 border border-sky-400 text-white font-semibold truncate text-center transition cursor-pointer';
+                    btn.className = 'px-2 py-1 rounded bg-sky-500/20 border border-sky-400/45 text-white font-semibold truncate text-center transition cursor-pointer';
                 } else {
-                    btn.className = 'px-1 py-1 rounded bg-slate-900/70 border border-slate-800 text-slate-400 hover:text-slate-200 truncate text-center transition cursor-pointer';
+                    btn.className = 'px-2 py-1 rounded bg-white/5 border border-white/10 text-slate-400 hover:text-slate-200 truncate text-center transition cursor-pointer';
                 }
             }
         }
@@ -3287,13 +3625,13 @@
             if (state.autoCruise) {
                 icon.textContent = '⏸';
                 lbl.textContent = 'Pause Auto-Zoom';
-                btn.classList.add('ring-2', 'ring-emerald-400/60');
+                btn.classList.add('ring-2', 'ring-sky-400/50');
                 if (zenIcon) zenIcon.textContent = '⏸';
                 if (zenLbl) zenLbl.textContent = 'Pause Pure Auto-Zoom';
             } else {
                 icon.textContent = '▶';
                 lbl.textContent = 'Start Auto-Zoom';
-                btn.classList.remove('ring-2', 'ring-emerald-400/60');
+                btn.classList.remove('ring-2', 'ring-sky-400/50');
                 if (zenIcon) zenIcon.textContent = '▶';
                 if (zenLbl) zenLbl.textContent = 'Start Pure Auto-Zoom';
             }
@@ -3319,6 +3657,7 @@
         function toggleZenMode(forceState) {
             state.zenMode = typeof forceState === 'boolean' ? forceState : !state.zenMode;
             const topBar = document.getElementById('topHeaderBar');
+            const thanksLink = document.getElementById('thanksLink');
             const bottomHud = document.getElementById('bottomHudContainer');
             const floatBtn = document.getElementById('floatingShowUIBtn');
             const zenOverlay = document.getElementById('zenModeOverlay');
@@ -3326,6 +3665,7 @@
 
             if (state.zenMode) {
                 setElementVisible(topBar, false);
+                setElementVisible(thanksLink, false);
                 setElementVisible(bottomHud, false);
                 setElementVisible(floatBtn, false);
                 setElementVisible(zenOverlay, true);
@@ -3337,6 +3677,7 @@
                 }
             } else {
                 setElementVisible(topBar, true);
+                setElementVisible(thanksLink, true);
                 setElementVisible(zenOverlay, false);
                 if (audioToggleBtn) audioToggleBtn.style.display = '';
                 if (state.zenFadeTimer) clearTimeout(state.zenFadeTimer);
@@ -3401,9 +3742,9 @@
                 const el = document.getElementById(id);
                 if (!el) return;
                 if (Math.abs(parseFloat(k) - state.cruiseSpeed) < 0.01) {
-                    el.className = 'speed-pill px-1.5 py-1 rounded text-[9px] mono bg-sky-500/30 text-sky-200 border border-sky-400/50 transition cursor-pointer';
+                    el.className = 'speed-pill px-2 py-1 rounded t-2xs mono bg-sky-500/20 text-sky-200 border border-sky-400/40 transition cursor-pointer';
                 } else {
-                    el.className = 'speed-pill px-1.5 py-1 rounded text-[9px] mono text-slate-400 hover:text-white transition cursor-pointer';
+                    el.className = 'speed-pill px-2 py-1 rounded t-2xs mono text-slate-400 hover:text-white transition cursor-pointer';
                 }
             });
         }
@@ -3539,8 +3880,8 @@
                 const btn = document.getElementById('flyTab_' + k);
                 if (!btn) return;
                 btn.className = k === key
-                    ? 'px-3 py-1.5 rounded-lg bg-purple-500/30 border border-purple-400 text-white cursor-pointer'
-                    : 'px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 cursor-pointer';
+                    ? 'px-3 py-2 rounded-lg bg-sky-500/20 border border-sky-400/45 text-white cursor-pointer'
+                    : 'px-3 py-2 rounded-lg bg-white/5 border border-white/15 text-slate-300 cursor-pointer';
             });
         }
         function copyFlySnippet() {
@@ -3741,7 +4082,7 @@ class MorphAudioEngine {
     this.nodes       = {};   // { key: { audioEl, source, gain } }
     this.activeTrack = null;
     this.playing     = false;
-    this.wanted      = false;
+    this.wanted      = true;
     this._idleTimer  = null;
     this._lastPhaseId = null;
     this.speedKey    = "10";   // 0.5x / 1x / 2x / 4x → toccataFugue05 / 10 / 20 / 40 (prefixes of the same recording)
@@ -3900,14 +4241,27 @@ const audioBtn   = document.getElementById("audio-toggle");
 audioBtn.addEventListener("click", () => {
   const nowWanted = morphAudio.setWanted(!morphAudio.wanted);
   audioBtn.textContent = nowWanted
-    ? t('audio.on',  '🔊 Audio: On')
-    : t('audio.off', '🔇 Audio: Off');
+    ? t('audio.on',  'Audio: On')
+    : t('audio.off', 'Audio: Off');
+  audioBtn.setAttribute('aria-pressed', String(nowWanted));
 });
 
         // ============================================================================
         // 7. MAIN ANIMATION LOOP & IMMEDIATE BOOT
         // ============================================================================
+        function dismissBootSkeleton() {
+            const el = document.getElementById('bootSkeleton');
+            if (!el || el.dataset.dismissed) return;
+            el.dataset.dismissed = '1';
+            el.classList.add('is-done');
+            setTimeout(() => el.remove(), 460);
+        }
+
         function renderLoop(now) {
+            if (!state.firstFramePainted) {
+                state.firstFramePainted = true;
+                dismissBootSkeleton();
+            }
             const dt = Math.min(0.1, (now - state.lastFrameTime) * 0.001);
             state.lastFrameTime = now;
 
@@ -3991,6 +4345,9 @@ audioBtn.addEventListener("click", () => {
         updateHUDReadouts();
         initI18n();
         requestAnimationFrame(renderLoop);
+        // Safety net: never leave the skeleton covering content if the first
+        // frame is delayed or the GPU context is lost.
+        setTimeout(dismissBootSkeleton, 2000);
     </script>
 
 </body>

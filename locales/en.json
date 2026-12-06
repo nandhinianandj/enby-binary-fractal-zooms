@@ -31,11 +31,14 @@
     "hideBottomUI": "Hide Bottom UI",
     "showBottomUI": "Show Bottom UI",
     "showBottomUIFloating": "▲ Show Bottom UI & Controls",
-    "flyBtn": "Fly.io"
+    "flyBtn": "Fly.io",
+    "thanksBtn": "Thanks",
+    "thanksTitle": "Support via Just a Thanks (opens in a new tab)"
   },
   "audio": {
-    "on":  "🔊 Audio: On",
-    "off": "🔇 Audio: Off"
+    "on":    "Audio: On",
+    "off":   "Audio: Off",
+    "title": "Sound preference for auto-zoom scoring"
   },
   "stages": {
     "stage1Title": "Exact Fractals",
@@ -62,7 +65,7 @@
     "bioHeader": "III: COAST→BEACH CROWD→LUNGS",
     "complexity": "Complexity / Octave",
     "lifeSpeed": "Binary 0/1 Life Speed",
-    "randomizeLife": "⚡ Randomize 0/1 Life Seed",
+    "randomizeLife": "Randomize 0/1 Life Seed",
     "lifeOn": "Conway 0/1 Life: ON",
     "lifeOff": "Conway 0/1 Life: OFF",
     "colorsStatic": "Colors: Static",

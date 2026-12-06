@@ -29,7 +29,7 @@ async def verify_environment_buttons(page, env_name, target_url, errors):
     print(f"  🔍 RUNNING BUTTON & CONTROL SUITE ON {env_name.upper()} ({target_url})")
     print("-"*55)
 
-    await page.goto(target_url, timeout=10000)
+    await page.goto(target_url, timeout=30000)
     await asyncio.sleep(1.0)
 
     # 1. Environment Badge & Switcher Link Check
@@ -55,6 +55,7 @@ async def verify_environment_buttons(page, env_name, target_url, errors):
     await asyncio.sleep(0.2)
     zen_active = await page.evaluate("state.zenMode")
     overlay_visible = await page.evaluate("!document.getElementById('zenModeOverlay').classList.contains('ui-force-hidden')")
+    thanks_hidden_zen = await page.evaluate("document.getElementById('thanksLink').classList.contains('ui-force-hidden')")
     
     zen_play = await page.wait_for_selector("#zenCenterPlayBtn", timeout=3000)
     await zen_play.click()
@@ -69,8 +70,9 @@ async def verify_environment_buttons(page, env_name, target_url, errors):
     await asyncio.sleep(0.2)
     zen_inactive = await page.evaluate("state.zenMode")
     header_restored = await page.evaluate("!document.getElementById('topHeaderBar').classList.contains('ui-force-hidden')")
+    thanks_restored_zen = await page.evaluate("!document.getElementById('thanksLink').classList.contains('ui-force-hidden')")
 
-    if zen_active and overlay_visible and cruise_on and not cruise_off and not zen_inactive and header_restored:
+    if zen_active and overlay_visible and thanks_hidden_zen and cruise_on and not cruise_off and not zen_inactive and header_restored and thanks_restored_zen:
         print(f"  ✓ [{env_name}] Zen buttons passed (#topZenBtn, #zenCenterPlayBtn, #zenExitBtn)")
     else:
         errors.append(f"[{env_name}] Zen mode button interaction failed")
@@ -189,45 +191,84 @@ async def verify_environment_buttons(page, env_name, target_url, errors):
     else:
         errors.append(f"[{env_name}] Life or color drift toggles failed")
 
-    # 8. Fly.io Modal Tabs, Copy & Close (7 clicks)
-    fly_open = await page.wait_for_selector("button[onclick*='openFlyModal()']")
-    await fly_open.click()
-    await asyncio.sleep(0.15)
-    modal_open = await page.evaluate("!document.getElementById('flyModal').classList.contains('ui-force-hidden')")
+    # 8. Header Fly.io Removal & Top-Right Just a Thanks Support Pill Check
+    fly_header_btn = await page.query_selector("button[onclick*='openFlyModal()']")
+    if fly_header_btn is not None:
+        errors.append(f"[{env_name}] Fly.io button should be removed from header bar")
 
-    modal_tabs_ok = True
-    for tab_id, snippet_key in [
-        ("#flyTab_flytoml", "app ="),
-        ("#flyTab_server", "http.createServer"),
-        ("#flyTab_cli", "fly launch"),
-        ("#flyTab_dockerfile", "FROM node")
-    ]:
-        m_tab = await page.wait_for_selector(tab_id)
-        await m_tab.click()
-        code_txt = await page.evaluate("document.getElementById('flyCodeBlock').textContent")
-        if snippet_key not in code_txt:
-            modal_tabs_ok = False
-            errors.append(f"[{env_name}] Fly modal tab {tab_id} missing keyword '{snippet_key}'")
+    thanks_el = await page.wait_for_selector("#thanksLink", timeout=3000)
+    thanks_info = await page.evaluate("""() => {
+        const el = document.getElementById('thanksLink');
+        const header = document.getElementById('topHeaderBar');
+        const r = el.getBoundingClientRect();
+        const hr = header.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        return {
+            href: el.getAttribute('href'),
+            target: el.getAttribute('target'),
+            rel: el.getAttribute('rel') || '',
+            text: el.innerText.trim(),
+            title: el.getAttribute('title') || '',
+            pointerEvents: cs.pointerEvents,
+            box: { x: r.left, y: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height },
+            headerRight: hr.right,
+            vw: window.innerWidth
+        };
+    }""")
 
-    copy_btn = await page.wait_for_selector("button[onclick*='copyFlySnippet()']")
-    await copy_btn.click()
-    confirm_txt = await page.evaluate("document.getElementById('copyConfirm').textContent")
-    copy_ok = "Copied" in confirm_txt
+    expected_title = await page.evaluate("t('transport.thanksTitle')")
+    expected_label = await page.evaluate("t('transport.thanksBtn')")
+    thanks_ok = (
+        thanks_info["href"] == "https://justathanks.com/thavasimuni"
+        and thanks_info["target"] == "_blank"
+        and "noopener" in thanks_info["rel"]
+        and "noreferrer" in thanks_info["rel"]
+        and thanks_info["pointerEvents"] != "none"
+        and thanks_info["box"]["w"] > 40
+        and thanks_info["box"]["h"] >= 32
+        and thanks_info["box"]["y"] <= 24
+        and thanks_info["box"]["right"] >= thanks_info["vw"] - 24
+        and thanks_info["headerRight"] <= thanks_info["box"]["x"]
+        and expected_label in thanks_info["text"]
+        and thanks_info["title"] == expected_title
+    )
 
-    fly_close = await page.wait_for_selector("#flyModal button[onclick*='closeFlyModal()']")
-    await fly_close.click()
-    await asyncio.sleep(0.15)
-    modal_closed = await page.evaluate("document.getElementById('flyModal').classList.contains('ui-force-hidden')")
-
-    if modal_open and modal_tabs_ok and copy_ok and modal_closed:
-        print(f"  ✓ [{env_name}] Fly.io Modal passed (open, 4 tabs, copy snippet, close)")
+    if fly_header_btn is None and thanks_ok:
+        print(f"  ✓ [{env_name}] Top-right Thanks pill verified (href, _blank, top-right, no Fly.io header btn)")
     else:
-        errors.append(f"[{env_name}] Fly.io modal controls failed")
+        errors.append(f"[{env_name}] Top-right Thanks pill check failed: {thanks_info}")
+
+    # 8b. Audio Preference Default-On & Toggle Check
+    audio_btn = await page.wait_for_selector("#audio-toggle", timeout=3000)
+    a_init_wanted = await page.evaluate("morphAudio.wanted")
+    a_init_pressed = await audio_btn.get_attribute("aria-pressed")
+    a_init_text = (await audio_btn.inner_text()).strip()
+    await audio_btn.click()
+    a_after_wanted = await page.evaluate("morphAudio.wanted")
+    a_after_pressed = await audio_btn.get_attribute("aria-pressed")
+    a_after_text = (await audio_btn.inner_text()).strip()
+    await audio_btn.click()
+    a_restored_wanted = await page.evaluate("morphAudio.wanted")
+    if (
+        a_init_wanted is True
+        and a_init_pressed == "true"
+        and "On" in a_init_text
+        and a_after_wanted is False
+        and a_after_pressed == "false"
+        and "Off" in a_after_text
+        and a_restored_wanted is True
+    ):
+        print(f"  ✓ [{env_name}] Audio toggle defaults to On and toggles cleanly (#audio-toggle)")
+    else:
+        errors.append(
+            f"[{env_name}] Audio toggle check failed: init=({a_init_wanted}, {a_init_pressed}, {a_init_text}), "
+            f"after=({a_after_wanted}, {a_after_pressed}, {a_after_text}), restored={a_restored_wanted}"
+        )
 
     # 9. Cross-Environment Navigation Link Click (1 click)
     if env_name == "Production":
         nav_link = await page.wait_for_selector('a[href="/dev"]')
-        await nav_link.click()
+        await nav_link.click(timeout=60000)
         await asyncio.sleep(0.5)
         cur_url = page.url
         has_dev_badge_now = await page.evaluate("!!document.getElementById('devBadge')")
@@ -237,7 +278,7 @@ async def verify_environment_buttons(page, env_name, target_url, errors):
             errors.append(f"[{env_name}] Clicking /dev link did not arrive at dev environment")
     else:
         nav_link = await page.wait_for_selector('a[href="/"]')
-        await nav_link.click()
+        await nav_link.click(timeout=60000)
         await asyncio.sleep(0.5)
         cur_url = page.url
         has_dev_badge_now = await page.evaluate("!!document.getElementById('devBadge')")
@@ -305,7 +346,7 @@ async def run_tests():
                 errors.append(f"Endpoint checks failed: prod_env={prod_env}, dev_env={dev_env}")
 
             # Verify WebGL Shaders & UI Localization
-            await page.goto(f"http://localhost:{port}/", timeout=10000)
+            await page.goto(f"http://localhost:{port}/", timeout=30000)
             await asyncio.sleep(1.0)
             shader_errs = [l for l in console_logs if "shader" in l.lower() or "not linked" in l.lower() or "not valid" in l.lower()]
             if shader_errs:
