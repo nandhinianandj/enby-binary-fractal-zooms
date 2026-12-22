@@ -3473,7 +3473,8 @@
             if (z < 0) return;
 
             
-            if (z < 28.0 && !state.zenMode) {
+            // Overlay recursion step badge only on the expanded details screen (hidden in default & Zen Mode)
+            if (z < 28.0 && state.controlsExpanded && !state.zenMode) {
                 hatCtx.save();
                 hatCtx.textAlign = 'center';
                 hatCtx.font = `600 ${Math.max(11, Math.floor(w * 0.011))}px "JetBrains Mono", monospace`;
@@ -3727,7 +3728,7 @@
                 hatCtx.restore();
             }
 
-            if (!state.zenMode) {
+            if (state.controlsExpanded && !state.zenMode) {
                 let bannerTitle = '';
                 let bannerSub = '';
                 if (z < 277.5) {

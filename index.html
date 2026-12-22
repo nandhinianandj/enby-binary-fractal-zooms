@@ -3248,8 +3248,8 @@
             const h = hatCanvas.height;
             hatCtx.clearRect(0, 0, w, h);
 
-            // Overlay recursion step badge during Phase 1 (Z = 0..28) when not in Zen Mode
-            if (z < 28.0 && !state.zenMode) {
+            // Overlay recursion step badge only on the expanded details screen (hidden in default & Zen Mode)
+            if (z < 28.0 && state.controlsExpanded && !state.zenMode) {
                 const iterStep = Math.min(8, Math.floor(z * 0.42 * state.complexity));
                 const triCount = Math.pow(3, iterStep);
                 hatCtx.save();
@@ -3493,7 +3493,7 @@
                 hatCtx.restore();
             }
 
-            if (!state.zenMode) {
+            if (state.controlsExpanded && !state.zenMode) {
                 let bannerTitle = '';
                 let bannerSub = '';
                 if (z < 277.5) {
