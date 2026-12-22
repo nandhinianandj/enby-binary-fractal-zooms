@@ -280,6 +280,18 @@
         .min-btn-subtle:hover {
             color: var(--text-primary);
         }
+        .min-btn-reset {
+            background: var(--accent-wash);
+            border: 1px solid var(--accent-border);
+            color: var(--accent-strong);
+            font-weight: 600;
+            padding: 0 12px;
+        }
+        .min-btn-reset:hover {
+            background: var(--accent-wash-strong);
+            border-color: var(--accent);
+            color: var(--text-primary);
+        }
         @media (max-width: 639px) {
             #minimalControlsBar {
                 bottom: 12px;
@@ -691,9 +703,9 @@
             </svg>
             <span data-i18n="minimal.pan">Pan</span>
         </button>
-        <button id="minResetPanBtn" type="button" onclick="resetPan()" title="Reset camera pan to center" data-i18n-title="minimal.resetPanTitle" aria-label="Reset camera pan to center" data-i18n-aria-label="minimal.resetPanTitle" class="ui-force-hidden min-btn min-btn-subtle">
+        <button id="minResetPanBtn" type="button" onclick="resetPan()" title="Reset zoom and pan to default view (0)" data-i18n-title="minimal.resetPanTitle" aria-label="Reset zoom and pan to default view (0)" data-i18n-aria-label="minimal.resetPanTitle" class="ui-force-hidden min-btn min-btn-reset">
             <span aria-hidden="true">↺</span>
-            <span class="min-btn-label-sm" data-i18n="minimal.resetPan">Reset</span>
+            <span id="minResetPanLabel" data-i18n="minimal.resetPan">Reset</span>
         </button>
 
         <span class="min-divider" aria-hidden="true"></span>
@@ -2056,9 +2068,12 @@
                 float scale2D = mix(2.55, 0.42, zoomInProgress) / max(uViewZoom, 0.01);
                 float px = scale2D / max(min(uRes.x, uRes.y), 1.0);
 
-                // Center the full equilateral triangle visually at (0, -0.18) and zoom toward the top sub-gasket
+                // Center the full equilateral triangle visually at (0, 0.14) and zoom toward the top sub-gasket.
+                // Uses the universal camera equation: worldUV = uv / uViewZoom + uPan * 0.5
                 vec2 focalTarget = mix(vec2(0.0, 0.14), vec2(0.0, 0.50), zoomInProgress);
-                vec2 p2 = uv * scale2D + focalTarget + uPan * 0.4;
+                float baseScale2D = mix(2.55, 0.42, zoomInProgress);
+                vec2 viewUv2D = uv / max(uViewZoom, 0.01) + uPan * 0.5;
+                vec2 p2 = viewUv2D * baseScale2D + focalTarget;
 
                 float trap2D, carveGlow;
                 float d2 = deSierpinskiStepByStep2D(p2, iterFloat, trap2D, carveGlow);
@@ -2109,19 +2124,20 @@
 
                 float camDist = mix(2.65, 1.25, smoothstep(35.0, 155.0, z));
                 camDist = mix(camDist, 0.45, wPlane);
-                float yaw = 0.45 + z * 0.012 + uPan.x * 1.2;
-                float pitch = mix(0.32, 1.25, wPlane) + uPan.y * 0.8;
+                float yaw = 0.45 + z * 0.012;
+                float pitch = mix(0.32, 1.25, wPlane);
 
                 vec3 ro = vec3(camDist * sin(yaw) * cos(pitch), camDist * sin(pitch), camDist * cos(yaw) * cos(pitch));
                 vec3 ta = mix(vec3(0.0), vec3(0.0, -0.35, 0.0), wPlane);
                 vec3 fw = normalize(ta - ro);
                 vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
                 vec3 up = cross(rt, fw);
-                float focalLen = 1.35 * max(uViewZoom, 0.1);
-                vec3 rd = normalize(uv.x * rt + uv.y * up + focalLen * fw);
+                float focalLen = 1.35;
+                vec2 viewUv3D = uv / max(uViewZoom, 0.01) + uPan * 0.5;
+                vec3 rd = normalize(viewUv3D.x * rt + viewUv3D.y * up + focalLen * fw);
 
                 // Distance- & zoom-adaptive raymarch precision so 3D fractals stay crisp up close
-                float pxAng = 1.0 / max(min(uRes.x, uRes.y) * focalLen, 1.0);
+                float pxAng = 1.0 / max(min(uRes.x, uRes.y) * focalLen * max(uViewZoom, 0.1), 1.0);
                 float t = 0.0;
                 float trap = 0.0;
                 bool hit = false;
@@ -3254,8 +3270,8 @@
             const rotAzimuth = (z - 180.0) * 0.0042;
             const cosA = Math.cos(rotAzimuth), sinA = Math.sin(rotAzimuth);
 
-            const cxScreen = w * 0.5 - state.panX * minDim * 0.45 * state.viewZoom;
-            const cyScreen = h * (0.5 + 0.07 * wStd3D + 0.05 * wCity) + state.panY * minDim * 0.45 * state.viewZoom;
+            const cxScreen = w * 0.5 - state.panX * minDim * 0.5 * state.viewZoom;
+            const cyScreen = h * (0.5 + 0.07 * wStd3D + 0.05 * wCity) + state.panY * minDim * 0.5 * state.viewZoom;
 
             const sorted = state.hatTiles.slice().map(t => {
                 const rx = t.cx * cosA - t.cy * sinA;
@@ -3682,11 +3698,12 @@
             const isPanned = Math.abs(state.targetPanX) > 0.01 || Math.abs(state.targetPanY) > 0.01;
             const isZoomed = Math.abs(state.targetViewZoom - 1.0) > 0.02;
             setElementVisible(resetBtn, isPanned || isZoomed);
-            const lbl = resetBtn.querySelector('.min-btn-label-sm');
+            const lbl = document.getElementById('minResetPanLabel');
             if (lbl) {
+                const resetTxt = t('minimal.resetPan', 'Reset');
                 lbl.textContent = isZoomed
-                    ? `${state.targetViewZoom >= 10 ? state.targetViewZoom.toFixed(0) : state.targetViewZoom.toFixed(1)}×`
-                    : t('minimal.resetPan', 'Reset');
+                    ? `${resetTxt} · ${state.targetViewZoom >= 10 ? state.targetViewZoom.toFixed(0) : state.targetViewZoom.toFixed(1)}×`
+                    : resetTxt;
             }
         }
 
@@ -3707,10 +3724,29 @@
             syncPanResetVisibility();
         }
 
+        function pointerToUV(clientX, clientY) {
+            const m = Math.max(1, Math.min(window.innerWidth, window.innerHeight));
+            return {
+                x: (clientX - window.innerWidth * 0.5) / m,
+                y: (window.innerHeight * 0.5 - clientY) / m
+            };
+        }
+
+        function zoomAtPointer(newTargetZoom, clientX, clientY) {
+            const oldZ = state.targetViewZoom;
+            const clampedZ = Math.max(MIN_VIEW_ZOOM, Math.min(MAX_VIEW_ZOOM, newTargetZoom));
+            if (Math.abs(clampedZ - oldZ) < 1e-6) return;
+            const uv = pointerToUV(clientX, clientY);
+            const dInv = (1.0 / oldZ) - (1.0 / clampedZ);
+            state.targetPanX += 2.0 * uv.x * dInv;
+            state.targetPanY += 2.0 * uv.y * dInv;
+            state.targetViewZoom = clampedZ;
+            syncPanResetVisibility();
+        }
+
         function nudgeZoom(dir) {
             const factor = dir > 0 ? 1.45 : (1.0 / 1.45);
-            state.targetViewZoom = Math.max(MIN_VIEW_ZOOM, Math.min(MAX_VIEW_ZOOM, state.targetViewZoom * factor));
-            syncPanResetVisibility();
+            zoomAtPointer(state.targetViewZoom * factor, window.innerWidth * 0.5, window.innerHeight * 0.5);
             morphAudio.notifyActivity(window.currentMorphPhase || 1, false);
         }
 
@@ -3954,7 +3990,7 @@
         }
 
         // Mouse Wheel, Trackpad Pinch, Touch Gestures, Drag, Zen Wakeup & Keyboard Input
-        // Normal scroll / pinch zooms spatially into the fractal/scene (uViewZoom).
+        // Normal scroll / pinch zooms toward the exact pointer position (uViewZoom + anchored uPan).
         // Hold Shift + scroll to scrub the timeline (Z).
         window.addEventListener('wheel', (e) => {
             if (e.target && e.target.closest && e.target.closest('#flyModal')) return;
@@ -3965,8 +4001,7 @@
             } else {
                 const raw = e.ctrlKey ? -e.deltaY * 0.012 : -e.deltaY * 0.0022;
                 const clamped = Math.max(-0.5, Math.min(0.5, raw));
-                state.targetViewZoom = Math.max(MIN_VIEW_ZOOM, Math.min(MAX_VIEW_ZOOM, state.targetViewZoom * Math.exp(clamped)));
-                syncPanResetVisibility();
+                zoomAtPointer(state.targetViewZoom * Math.exp(clamped), e.clientX, e.clientY);
             }
             if (state.zenMode) scheduleZenControlAutoHide();
             // Audio: user is actively exploring → play with idle timer
@@ -3995,7 +4030,7 @@
         const startPinch = () => {
             const m = pinchMetrics();
             if (!m) return;
-            pinch = { dist: m.dist, midX: m.midX, midY: m.midY, viewZoom: state.targetViewZoom };
+            pinch = { dist: m.dist, midX: m.midX, midY: m.midY };
             isDragging = false;
         };
 
@@ -4018,32 +4053,32 @@
                 activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
             }
 
-            // Two fingers: pinch to zoom spatially into the visual (log-distance, symmetric)
-            // and drag the midpoint to pan at the current zoom scale.
+            // Two fingers: pinch to zoom anchored at the finger midpoint + 1:1 midpoint drag pan.
             if (activePointers.size >= 2) {
                 const m = pinchMetrics();
                 if (!m) return;
-                if (!pinch) startPinch();
-                const ratio = m.dist / pinch.dist;
-                state.targetViewZoom = Math.max(MIN_VIEW_ZOOM, Math.min(MAX_VIEW_ZOOM, pinch.viewZoom * ratio));
-                const panScale = 1.8 / Math.max(0.25, state.viewZoom);
-                state.targetPanX -= ((m.midX - pinch.midX) / window.innerWidth) * panScale;
-                state.targetPanY += ((m.midY - pinch.midY) / window.innerHeight) * panScale;
+                if (!pinch) { startPinch(); return; }
+                const minDim = Math.max(1, Math.min(window.innerWidth, window.innerHeight));
+                state.targetPanX -= (2.0 * (m.midX - pinch.midX) / minDim) / state.targetViewZoom;
+                state.targetPanY += (2.0 * (m.midY - pinch.midY) / minDim) / state.targetViewZoom;
+                const stepRatio = m.dist / Math.max(1, pinch.dist);
+                zoomAtPointer(state.targetViewZoom * stepRatio, m.midX, m.midY);
+                pinch.dist = m.dist;
                 pinch.midX = m.midX;
                 pinch.midY = m.midY;
-                syncPanResetVisibility();
                 morphAudio.notifyActivity(window.currentMorphPhase || 1, false);
                 return;
             }
 
             if (!isDragging) return;
-            const dx = (e.clientX - lastX) / window.innerWidth;
-            const dy = (e.clientY - lastY) / window.innerHeight;
+            const minDim = Math.max(1, Math.min(window.innerWidth, window.innerHeight));
+            const dxPx = e.clientX - lastX;
+            const dyPx = e.clientY - lastY;
             lastX = e.clientX;
             lastY = e.clientY;
-            const panScale = 1.8 / Math.max(0.25, state.viewZoom);
-            state.targetPanX -= dx * panScale;
-            state.targetPanY += dy * panScale;
+            // Exact 1:1 sticky pixel pan: the detail under your pointer stays locked to it.
+            state.targetPanX -= (2.0 * dxPx / minDim) / state.targetViewZoom;
+            state.targetPanY += (2.0 * dyPx / minDim) / state.targetViewZoom;
             syncPanResetVisibility();
             // Audio: user is actively dragging/panning → play with idle timer
             morphAudio.notifyActivity(window.currentMorphPhase || 1, false);
@@ -4067,8 +4102,14 @@
         };
         window.addEventListener('pointerup', endPointer);
         window.addEventListener('pointercancel', endPointer);
-        glCanvas.addEventListener('dblclick', () => {
-            if (state.zenMode) toggleZenMode(false);
+        glCanvas.addEventListener('dblclick', (e) => {
+            if (state.zenMode) {
+                toggleZenMode(false);
+                return;
+            }
+            const factor = e.altKey ? 0.5 : 2.0;
+            zoomAtPointer(state.targetViewZoom * factor, e.clientX, e.clientY);
+            morphAudio.notifyActivity(window.currentMorphPhase || 1, false);
         });
 
         window.addEventListener('keydown', (e) => {
@@ -4388,9 +4429,14 @@ audioBtn.addEventListener("click", () => {
             }
 
             state.zoomZ += (state.targetZoomZ - state.zoomZ) * Math.min(1.0, dt * 5.0);
-            state.viewZoom *= Math.pow(state.targetViewZoom / state.viewZoom, Math.min(1.0, dt * 8.0));
-            state.panX += (state.targetPanX - state.panX) * Math.min(1.0, dt * 6.0);
-            state.panY += (state.targetPanY - state.panY) * Math.min(1.0, dt * 6.0);
+            // Collinear inverse-zoom + pan interpolation keeps the pointer-anchored point
+            // mathematically locked with zero drift on every intermediate frame.
+            const camK = Math.min(1.0, dt * 12.0);
+            const invCur = 1.0 / state.viewZoom;
+            const invTgt = 1.0 / state.targetViewZoom;
+            state.viewZoom = 1.0 / (invCur + (invTgt - invCur) * camK);
+            state.panX += (state.targetPanX - state.panX) * camK;
+            state.panY += (state.targetPanY - state.panY) * camK;
 
             gl.useProgram(prog);
             gl.uniform2f(uLocs.uRes, glCanvas.width, glCanvas.height);
