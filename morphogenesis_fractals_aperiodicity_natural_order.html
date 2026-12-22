@@ -2223,7 +2223,7 @@
 
 
 
-                float blend3D = smoothstep(28.0, 44.0, z);
+                float blend3D = smoothstep(30.0, 38.0, z);
                 float wPlane = smoothstep(152.0, 178.0, z);
 
                 float camDist = mix(2.65, 1.25, smoothstep(35.0, 155.0, z));
@@ -2245,10 +2245,10 @@
                 float t = 0.0;
                 float trap = 0.0;
                 bool hit = false;
-                for (int i = 0; i < 96; i++) {
+                for (int i = 0; i < 112; i++) {
                     vec3 pos = ro + rd * t;
                     float h = mapStage1(pos, z, trap);
-                    float hitEps = max(1.5e-5, t * pxAng * 1.1);
+                    float hitEps = max(1.5e-5, t * pxAng * 1.0);
                     if (h < hitEps) { hit = true; break; }
                     if (t > 6.0) break;
                     t += h * 0.85;
@@ -2257,19 +2257,32 @@
                 vec3 col3D = vec3(0.02, 0.03, 0.06);
                 if (hit) {
                     vec3 pos = ro + rd * t;
-                    float normEps = max(2e-5, t * pxAng * 0.9);
+                    float normEps = max(2e-5, t * pxAng * 0.85);
                     vec3 n = calcNormalStage1(pos, z, normEps);
                     vec3 lig = normalize(vec3(0.6, 0.8, 0.5));
+                    vec3 hVec = normalize(lig - rd);
                     float dif = clamp(dot(n, lig), 0.0, 1.0);
+                    float spec = pow(max(dot(n, hVec), 0.0), 32.0);
                     float rim = pow(clamp(1.0 + dot(n, rd), 0.0, 1.0), 3.0);
+                    // Cheap 3-sample SDF ambient occlusion sharpens fractal cavities & crevices
+                    float ao = 1.0;
+                    float aoDummy;
+                    float aoBase = max(0.008, t * 0.03);
+                    ao -= 0.42 * max(0.0, aoBase - mapStage1(pos + n * aoBase, z, aoDummy)) / aoBase;
+                    ao -= 0.24 * max(0.0, aoBase * 2.5 - mapStage1(pos + n * aoBase * 2.5, z, aoDummy)) / (aoBase * 2.5);
+                    ao -= 0.14 * max(0.0, aoBase * 5.0 - mapStage1(pos + n * aoBase * 5.0, z, aoDummy)) / (aoBase * 5.0);
+                    ao = clamp(ao, 0.22, 1.0);
                     vec3 base = getPalette(trap * 0.42 + 0.15, uPalette);
 
                     if (wPlane > 0.01) {
                         vec2 g = pos.xz * 12.0;
-                        float seam = smoothstep(0.08, 0.0, abs( fract(g.x + g.y * 0.577) - 0.5 ));
-                        base = mix(base, vec3(0.95, 0.45, 0.25), seam * wPlane * 0.8);
+                        float seamW = clamp(pxAng * t * 18.0, 0.004, 0.06);
+                        float seam = smoothstep(seamW, 0.0, abs(fract(g.x + g.y * 0.577) - 0.5));
+                        base = mix(base, vec3(0.95, 0.45, 0.25), seam * wPlane * 0.85);
                     }
-                    col3D = base * (0.22 + 0.78 * dif) + vec3(0.45, 0.75, 1.0) * rim * 0.45;
+                    col3D = base * (0.20 + 0.80 * dif) * ao
+                          + vec3(0.85, 0.94, 1.0) * spec * 0.28 * ao
+                          + vec3(0.45, 0.75, 1.0) * rim * 0.40 * ao;
                 }
                 return mix(col2D, col3D, blend3D);
             }
@@ -2289,7 +2302,7 @@
                 return vec3(0.15, 0.75, 0.78);
             }
 
-                        vec4 evalPersonLayer(vec2 crowdUV, vec2 passOffset, float detailLOD, float isHeroPass, out float shadowOut) {
+                        vec4 evalPersonLayer(vec2 crowdUV, vec2 passOffset, float detailLOD, float isHeroPass, float crowdPx, out float shadowOut) {
                 vec2 cellId = floor(crowdUV + passOffset + 0.5);
                 vec2 local = (crowdUV + passOffset) - cellId;
 
@@ -2338,27 +2351,32 @@
                 vec3 col = vec3(0.0);
                 float alpha = 0.0;
 
-                if (dShoulders < 0.0) {
+                float aa = max(1.2 * crowdPx, 0.0015);
+                if (dShoulders < aa) {
                     float shZ = sqrt(clamp(1.0 - dot(shP, shP), 0.0, 1.0));
-                    float collar = smoothstep(0.03, 0.0, abs(length(p) - headRad * 1.18));
+                    float collarW = max(2.0 * crowdPx, 0.014);
+                    float collar = smoothstep(collarW, 0.0, abs(length(p) - headRad * 1.18));
                     col = jacketCol * (0.45 + 0.55 * shZ) + vec3(0.18) * collar;
-                    alpha = smoothstep(0.0, -0.04, dShoulders);
+                    alpha = smoothstep(aa, -aa, dShoulders);
                 }
 
-                if (dTorso < 0.0) {
+                if (dTorso < aa) {
                     float tz = sqrt(clamp(1.0 - dot(torP, torP), 0.0, 1.0));
                     // The body drops away as the camera locks onto the hero crown (detailLOD → 1)
                     float torsoFade = 1.0 - smoothstep(0.20, 0.70, detailLOD);
-                    col = mix(col, jacketCol * (0.30 + 0.55 * tz), torsoFade);
-                    alpha = max(alpha, torsoFade * smoothstep(0.0, -0.05, dTorso));
+                    col = mix(col, jacketCol * (0.30 + 0.55 * tz), torsoFade * smoothstep(aa, -aa, dTorso));
+                    alpha = max(alpha, torsoFade * smoothstep(aa, -aa, dTorso));
                 }
 
-                if ((dEars < 0.0 || dNose < 0.0) && detailLOD > 0.15) {
-                    col = skinCol * 0.88;
-                    alpha = 1.0;
+                if (detailLOD > 0.15) {
+                    float earMask = max(smoothstep(aa, -aa, dEars), smoothstep(aa, -aa, dNose));
+                    if (earMask > 0.001) {
+                        col = mix(col, skinCol * 0.88, earMask);
+                        alpha = max(alpha, earMask);
+                    }
                 }
 
-                if (dHead < 0.0) {
+                if (dHead < aa) {
                     vec2 hp = p / headRad;
                     float hz = sqrt(clamp(1.0 - dot(hp, hp), 0.0, 1.0));
                     vec3 n = normalize(vec3(hp, hz));
@@ -2371,18 +2389,19 @@
                     float spec = pow(clamp(sin(ang * 2.0 + 1.2) * 0.5 + 0.5, 0.0, 1.0), 6.0) * (1.0 - smoothstep(0.0, 0.22, rad));
 
                     vec3 hCol = hairCol * (0.42 + 0.58 * dif) * (0.82 + 0.32 * strands) + vec3(0.25, 0.22, 0.18) * spec;
-                    col = hCol;
-                    alpha = 1.0;
+                    float headMask = smoothstep(aa, -aa, dHead);
+                    col = mix(col, hCol, headMask);
+                    alpha = max(alpha, headMask);
                 }
 
                 return vec4(col, alpha);
             }
 
-            vec4 evalPreludeLeader(vec2 world, vec2 position) {
+            vec4 evalPreludeLeader(vec2 world, vec2 position, float leaderPx) {
                 vec2 local = world - position;
                 if (abs(local.x) > 0.46 || abs(local.y) > 0.46) return vec4(0.0);
                 float shadow;
-                return evalPersonLayer(local, vec2(0.0), 1.0, 1.0, shadow);
+                return evalPersonLayer(local, vec2(0.0), 1.0, 1.0, leaderPx, shadow);
             }
 
             // A single stable beach-space set. The camera moves through this scene;
@@ -2433,11 +2452,12 @@
                 float steps = 1.0 - smoothstep(0.0, 0.04, max(abs(world.x) - 0.56, abs(world.y + 0.55) - 0.25));
                 col = mix(col, vec3(0.54, 0.35, 0.22) + 0.08 * sin(world.y * 38.0), steps * (1.0 - deck));
 
-                vec4 leftLeader = evalPreludeLeader(world, vec2(-0.72, 0.12));
+                float leaderPx = 1.0 / max(min(uRes.x, uRes.y) * cameraScale * max(uViewZoom, 0.01), 1.0);
+                vec4 leftLeader = evalPreludeLeader(world, vec2(-0.72, 0.12), leaderPx);
                 col = mix(col, leftLeader.rgb * vec3(0.85, 0.95, 1.05), leftLeader.a);
-                vec4 rightLeader = evalPreludeLeader(world, vec2(0.72, 0.12));
+                vec4 rightLeader = evalPreludeLeader(world, vec2(0.72, 0.12), leaderPx);
                 col = mix(col, rightLeader.rgb * vec3(1.08, 0.92, 0.84), rightLeader.a);
-                vec4 centerLeader = evalPreludeLeader(world, vec2(0.0, 0.10));
+                vec4 centerLeader = evalPreludeLeader(world, vec2(0.0, 0.10), leaderPx);
                 col = mix(col, centerLeader.rgb, centerLeader.a);
 
                 // The last camera move enters the centre leader's hair. Follicles
@@ -2470,6 +2490,7 @@
             vec3 renderCrowdHeadAndBrain(vec2 uv, float z) {
                 float tUnified = clamp((z - 710.0) / 120.0, 0.0, 1.0);
                 float crowdScale = 34.0 * exp2(-8.2 * tUnified);
+                float crowdPx = crowdScale / max(min(uRes.x, uRes.y) * max(uViewZoom, 0.01), 1.0);
                 vec2 crowdUV = uv * crowdScale;
                 float detailLOD = smoothstep(718.0, 758.0, z);
 
@@ -2497,12 +2518,12 @@
 
                 vec4 p3 = vec4(0.0), p2 = vec4(0.0), p1 = vec4(0.0);
                 if (z < 792.0) {
-                    p3 = evalPersonLayer(crowdUV, vec2(0.5, 0.5), detailLOD, 0.0, sh3);
-                    p2 = evalPersonLayer(crowdUV, vec2(0.5, 0.0), detailLOD, 0.0, sh2);
-                    p1 = evalPersonLayer(crowdUV, vec2(0.0, 0.5), detailLOD, 0.0, sh1);
+                    p3 = evalPersonLayer(crowdUV, vec2(0.5, 0.5), detailLOD, 0.0, crowdPx, sh3);
+                    p2 = evalPersonLayer(crowdUV, vec2(0.5, 0.0), detailLOD, 0.0, crowdPx, sh2);
+                    p1 = evalPersonLayer(crowdUV, vec2(0.0, 0.5), detailLOD, 0.0, crowdPx, sh1);
                     totShadow = max(totShadow, max(sh3, max(sh2, sh1)));
                 }
-                vec4 pHero = evalPersonLayer(crowdUV, vec2(0.0, 0.0), 1.0, 1.0, sh0);
+                vec4 pHero = evalPersonLayer(crowdUV, vec2(0.0, 0.0), 1.0, 1.0, crowdPx, sh0);
                 totShadow = max(totShadow, sh0);
 
                 // Shadows darken the beach sand underneath people
@@ -2522,20 +2543,21 @@
                 if (cortexReveal > 0.01) {
                     vec2 hp = crowdUV / 0.165;
                     float r = length(hp);
-                    float mask = smoothstep(1.02, 0.74, r);
+                    float mask = smoothstep(1.00, 0.88, r);
                     // Multi-resolution sulcal pattern (cortical D ≈ 2.73–2.79): broad primary
                     // folds (H=0.3), secondary gyri (H=0.5) and fine tertiary dimpling (H=0.7).
                     float sulcalDepth = fbm(hp * 3.0, 0.3) * 0.50
                                       + fbm(hp * 8.0, 0.5) * 0.30
                                       + fbm(hp * 22.0, 0.7) * 0.20;
                     // Primary sulci: longitudinal fissure + Sylvian lateral sulcus
-                    float fissure = smoothstep(0.050, 0.0, abs(hp.x));
-                    float sylvian = smoothstep(0.040, 0.0, abs(hp.y - 0.12 + hp.x * 0.30));
+                    float fissure = smoothstep(0.036, 0.0, abs(hp.x));
+                    float sylvian = smoothstep(0.028, 0.0, abs(hp.y - 0.12 + hp.x * 0.30));
                     float primarySulci = max(fissure, sylvian * 0.90);
                     // Surface relief from the mid-frequency band → lit gyral crowns, shaded walls
-                    float reliefX = fbm((hp + vec2(0.035, 0.0)) * 8.0, 0.5) - fbm(hp * 8.0, 0.5);
-                    float reliefY = fbm((hp + vec2(0.0, 0.035)) * 8.0, 0.5) - fbm(hp * 8.0, 0.5);
-                    float relief  = clamp(0.52 - (reliefX * 2.0 + reliefY * 1.2) * 9.0, 0.0, 1.0);
+                    float rEps = 0.035 / sqrt(max(uViewZoom, 1.0));
+                    float reliefX = fbm((hp + vec2(rEps, 0.0)) * 8.0, 0.5) - fbm(hp * 8.0, 0.5);
+                    float reliefY = fbm((hp + vec2(0.0, rEps)) * 8.0, 0.5) - fbm(hp * 8.0, 0.5);
+                    float relief  = clamp(0.52 - (reliefX * 2.0 + reliefY * 1.2) * (9.0 * sqrt(max(uViewZoom, 1.0))), 0.0, 1.0);
                     float gyri = smoothstep(0.40, 0.56, sulcalDepth + relief * 0.10);
                     // Wet pia-arachnoid over desaturated pink-grey cortex; sulcal floors dark
                     vec3 piaCol    = vec3(0.74, 0.60, 0.58);
@@ -2563,6 +2585,7 @@
                 if (wBrain > 0.01) {
                     // Smooth, non-repeating descent into the neuropil
                     float nScale = 5.2 * exp2(-1.9 * clamp((z - 822.0) / 78.0, 0.0, 1.0));
+                    float nPx = nScale / max(min(uRes.x, uRes.y) * max(uViewZoom, 0.01), 1.0);
                     vec2 np = uv * nScale;
                     // Very slow tissue drift so the field never reads as a static texture
                     np += vec2(sin(uTime * 0.05), cos(uTime * 0.04)) * 0.10;
@@ -2587,10 +2610,11 @@
                         dp = vec2(dp.x * ca - dp.y * sa, dp.x * sa + dp.y * ca);
                         float seg = abs(dp.y) - dw;
                         float fade = exp(-kf * 0.30);
-                        float m = smoothstep(0.006, 0.000, seg) * fade;
+                        float dAA = max(1.4 * nPx, 0.0012);
+                        float m = smoothstep(dAA, 0.0, seg) * fade;
                         dendrite += m;
                         // Soft rim light on one side of each branch (reads as a cylinder)
-                        dendLight += smoothstep(0.010, 0.001, seg + dw * 0.55) * fade * 0.45;
+                        dendLight += smoothstep(dAA * 1.8, dAA * 0.15, seg + dw * 0.55) * fade * 0.45;
                         // Sparse action potentials: short warm sparks, not a sine wash
                         float sparkCell = hash21(floor(dp * 2.3) + kf * 1.7);
                         float spark = pow(max(0.0, sin(dp.x * 3.2 - uTime * 2.4 + sparkCell * 6.28)), 18.0);
@@ -2603,13 +2627,14 @@
                     // ── Somata: pale amber cell bodies with darker nuclei ───────────────
                     vec2 sg = fract(np * 0.30 + vec2(uSeed * 0.1, 0.0)) - 0.5;
                     float somaR = 0.085 + 0.030 * hash21(floor(np * 0.30));
-                    float soma = smoothstep(somaR, somaR * 0.55, length(sg));
-                    float nucleus = smoothstep(somaR * 0.55, somaR * 0.20, length(sg + vec2(0.012, 0.010)));
+                    float somaAA = max(1.5 * nPx * 0.30, 0.003);
+                    float soma = smoothstep(somaR, somaR - somaAA * 2.5, length(sg));
+                    float nucleus = smoothstep(somaR * 0.50, somaR * 0.50 - somaAA * 2.0, length(sg + vec2(0.012, 0.010)));
 
                     // ── Myelinated axons: wavy bundles, quiet ivory (no blue grid) ────
                     float axonWarp = vnoise(np * 0.9 + 9.1) - 0.5;
                     float dAxon = abs(fract(np.x * 0.16 + axonWarp * 0.55) - 0.5) - 0.012;
-                    float myelin = smoothstep(0.006, 0.0, dAxon);
+                    float myelin = smoothstep(max(1.5 * nPx * 0.16, 0.0015), 0.0, dAxon);
                     // Nodes of Ranvier: irregular gaps, not a uniform comb
                     float ranvier = smoothstep(0.35, 0.65, fract(np.y * 0.16 + vnoise(np * 0.6) * 0.8));
                     myelin *= ranvier;
@@ -2618,7 +2643,7 @@
                     vec2 bCell = floor(np * 1.15);
                     vec2 bF = fract(np * 1.15) - 0.5;
                     vec2 bRnd = hash22(bCell + uSeed * 0.07);
-                    float bouton = smoothstep(0.10, 0.0, length(bF - (bRnd - 0.5) * 0.25));
+                    float bouton = smoothstep(max(2.5 * nPx * 1.15, 0.045), 0.0, length(bF - (bRnd - 0.5) * 0.25));
                     bouton *= pow(0.5 + 0.5 * sin(uTime * 2.2 + bRnd.x * 6.28), 12.0);
 
                     vec3 brainCol = brainBg;
@@ -2643,6 +2668,7 @@
                 // Gentler descent than the old 3.8 stops, so the lung view holds long
                 // enough to read before the camera reaches the hilum.
                 float zoomScale = exp2(-tLungs * 2.2);
+                float lungPx = zoomScale / max(min(uRes.x, uRes.y) * max(uViewZoom, 0.01), 1.0);
                 vec2 p = uv * zoomScale;
 
                 // Rhythmic respiration tidal breathing cycle (~3.9s period)
@@ -2675,7 +2701,8 @@
                         lobeD += cNotch * 0.24;
                     }
 
-                    float lungMask = smoothstep(0.46, 0.38, lobeD);
+                    float lungAA = max(2.0 * lungPx, 0.006);
+                    float lungMask = smoothstep(0.42 + lungAA, 0.42 - lungAA, lobeD);
                     lungIn = max(lungIn, lungMask);
                     if (lungMask > 0.001) {
                         // Spongy lung parenchyma: coarse lobules, fine acinar grain,
@@ -2691,8 +2718,8 @@
 
                         // Interlobar fissures: shadowed crease with a faint lit lip
                         float fisLine = lp.y - (0.08 - s * 0.04) + lp.x * 0.25;
-                        float fissure = smoothstep(0.012, 0.0, abs(fisLine));
-                        float fisShadow = smoothstep(0.030, 0.0, abs(fisLine + 0.014));
+                        float fissure = smoothstep(max(1.8 * lungPx, 0.004), 0.0, abs(fisLine));
+                        float fisShadow = smoothstep(max(4.5 * lungPx, 0.010), 0.0, abs(fisLine + 0.014));
                         tissueCol *= (1.0 - fisShadow * 0.45);
                         tissueCol += vec3(0.30, 0.18, 0.19) * fissure * 0.60;
 
@@ -2725,7 +2752,7 @@
                         float spec = pow(max(0.0, trNormZ * 0.9 + 0.1), 16.0);
                         airwayWallCol += vec3(0.50, 0.42, 0.44) * spec * 0.25;
 
-                        col = mix(col, airwayWallCol, smoothstep(trR, trR - 0.006, dTr));
+                        col = mix(col, airwayWallCol, smoothstep(trR, trR - max(1.8 * lungPx, 0.0018), dTr));
                     }
                 }
 
@@ -2744,7 +2771,7 @@
                         float brRings = cos(proj * 140.0);
                         float brRingHi = smoothstep(0.1, 0.7, brRings) * (1.0 - dBr / brR);
                         vec3 brCol = mix(vec3(0.56, 0.34, 0.38), vec3(0.74, 0.55, 0.57), brRingHi) * brLight;
-                        col = mix(col, brCol, smoothstep(brR, brR - 0.005, dBr));
+                        col = mix(col, brCol, smoothstep(brR, brR - max(1.8 * lungPx, 0.0016), dBr));
                     }
                 }
 
@@ -2807,9 +2834,10 @@
                 // Everything is clipped to the lung fields: nothing may float in the
                 // mediastinum or over the chest wall.
                 float lungGate = smoothstep(0.0, 0.10, lungIn);
-                float bronchial = smoothstep(0.006, 0.0, bronSDF) * lungGate;
-                float artery    = smoothstep(0.005, 0.0, artSDF)  * lungGate;
-                float vein      = smoothstep(0.005, 0.0, veinSDF) * lungGate;
+                float brAA = max(1.5 * lungPx, 0.0012);
+                float bronchial = smoothstep(brAA, 0.0, bronSDF) * lungGate;
+                float artery    = smoothstep(brAA, 0.0, artSDF)  * lungGate;
+                float vein      = smoothstep(brAA, 0.0, veinSDF) * lungGate;
 
                 // Airway wall: pink connective tissue, paler with each generation;
                 // cartilage banding only on the proximal generations.
@@ -2846,6 +2874,7 @@
                 // Single monotonic zoom that settles. Starts close to the calibre of the
                 // terminal bronchioles we just left, then swells into a true sac close-up.
                 float aScale = mix(4.2, 2.6, smoothstep(0.0, 1.0, tAlv));
+                float alvPx = aScale / max(min(uRes.x, uRes.y) * max(uViewZoom, 0.01), 1.0);
                 vec2 ap = uv * aScale;
                 ap += vec2(sin(uTime * 0.045), cos(uTime * 0.037)) * 0.08;
 
@@ -2916,7 +2945,7 @@
                 col += vec3(0.95, 0.86, 0.84) * spec * 0.45;
 
                 // Septal walls: thin pale rims, deep occlusion in the fold between sacs
-                float septaRim = smoothstep(0.030, 0.006, septum);
+                float septaRim = smoothstep(max(4.0 * alvPx, 0.014), max(1.0 * alvPx, 0.002), septum);
                 col = mix(col, vec3(0.78, 0.56, 0.54), septaRim * 0.38);
                 col *= mix(0.70, 1.0, smoothstep(0.0, 0.22, septum));
 
@@ -2939,7 +2968,8 @@
                 }
                 // Voronoi edge = thin band where minD ≈ min2D (equidistant from two cells)
                 float capEdgeD  = capMin2D - capMinD; // → 0 at Voronoi edge
-                float isCapillary = smoothstep(0.055, 0.0, capEdgeD);
+                float capAA = max(2.2 * alvPx * 4.8, 0.012);
+                float isCapillary = smoothstep(capAA, 0.0, capEdgeD);
 
                 // 3. Micro-Circulation: RBCs travelling along Voronoi edge capillaries
                 // Blood converts from deoxygenated (blue-purple) to oxygenated (scarlet)
@@ -2977,7 +3007,7 @@
                 float dPore = length(bestOffset - poreCenter);
                 float poreR = 0.052;
                 if (dPore < poreR) {
-                    float poreRim = smoothstep(poreR, poreR - 0.012, dPore);
+                    float poreRim = smoothstep(poreR, poreR - max(2.0 * alvPx, 0.003), dPore);
                     vec3 poreLumenCol = vec3(0.12, 0.03, 0.06);
                     col = mix(col, poreLumenCol, poreRim * 0.60);
                 }
@@ -3240,23 +3270,24 @@
                     if (chartFade > 0.01) {
                         // Gradient-magnitude-driven density: charts bunch isolines on steep
                         // slopes (cliffs, shelf breaks) and space them out across flats.
-                        float e  = 0.02 * max(zoomScale, 0.02);
+                        float e  = 0.02 * max(zoomScale / max(uViewZoom, 1.0), 0.005);
                         float hx = coastHeight(p + vec2(e, 0.0), coastH) - h;
                         float hy = coastHeight(p + vec2(0.0, e), coastH) - h;
                         float slope  = length(vec2(hx, hy)) / e;
                         float isoFreq = 10.0 + 30.0 * clamp(slope * 0.35, 0.0, 1.0);
+                        float isoAA = max(0.008, 0.025 / sqrt(max(uViewZoom, 1.0)));
 
-                        float iso    = smoothstep(0.025, 0.0, abs(fract(h * isoFreq + 0.5) - 0.5));
+                        float iso    = smoothstep(isoAA, 0.0, abs(fract(h * isoFreq + 0.5) - 0.5));
                         vec3 isoCol  = (h < 0.0) ? vec3(0.60, 0.88, 1.0) : vec3(0.70, 0.90, 0.60);
                         colCoast = mix(colCoast, isoCol, iso * chartFade * 0.60);
                         // Secondary (coarser) contour band
-                        float iso2 = smoothstep(0.012, 0.0, abs(fract(h * isoFreq * 0.5 + 0.5) - 0.5));
+                        float iso2 = smoothstep(isoAA * 0.5, 0.0, abs(fract(h * isoFreq * 0.5 + 0.5) - 0.5));
                         colCoast = mix(colCoast, vec3(0.80, 0.95, 1.0), iso2 * chartFade * 0.25);
                     }
 
                     // A reference contour of the illustrative field, distinct from the
                     // physical shoreline and retained across the two coastal visits.
-                    float referenceLine = 1.0 - smoothstep(0.0, 0.008, abs(referenceField(uv)));
+                    float referenceLine = 1.0 - smoothstep(0.0, max(0.008 / max(uViewZoom, 1.0), 0.0015), abs(referenceField(uv)));
                     float fieldTint = smoothstep(-0.14, 0.14, referenceField(uv));
                     colCoast = mix(colCoast, vec3(0.10, 0.31, 0.39), fieldTint * chartFade * 0.13);
                     colCoast = mix(colCoast, vec3(1.0, 0.38, 0.13), referenceLine * chartFade * 0.9);
@@ -3269,10 +3300,11 @@
                         float kN = clamp((z - 570.0) / 5.5, 0.0, 5.0);
                         // Show snowflake in upper-right corner of view (doesn't overlap main terrain)
                         vec2 kp = (uv - vec2(0.52, 0.42)) * 2.8;
+                        float kPx = 2.8 / max(min(uRes.x, uRes.y) * max(uViewZoom, 0.01), 1.0);
                         float kd = kochSDF(kp, kN);
-                        // Outline glow
-                        float kOutline = smoothstep(0.025, 0.0, abs(kd - 0.012));
-                        float kFill    = smoothstep(0.012, -0.012, kd) * 0.18;
+                        // Pixel-accurate outline & fill
+                        float kOutline = smoothstep(max(2.0 * kPx, 0.004), 0.0, abs(kd - 0.012));
+                        float kFill    = smoothstep(max(1.5 * kPx, 0.002), -max(1.5 * kPx, 0.002), kd - 0.012) * 0.18;
                         vec3 kCol = mix(vec3(0.80, 0.95, 1.0), vec3(0.50, 0.80, 1.0), kFill / 0.18);
                         colCoast = mix(colCoast, kCol, (kOutline + kFill) * kochFade * 0.85);
                         // Label: dim text-like hash marks showing "D≈1.26"
