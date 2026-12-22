@@ -32,8 +32,27 @@
     "showBottomUI": "Show Bottom UI",
     "showBottomUIFloating": "▲ Show Bottom UI & Controls",
     "flyBtn": "Fly.io",
-    "thanksBtn": "Thanks",
-    "thanksTitle": "Support via Just a Thanks (opens in a new tab)"
+    "thanksBtn": "Support Developer",
+    "thanksTitle": "Support the developer via Just a Thanks (opens in a new tab)"
+  },
+  "minimal": {
+    "play": "Play",
+    "pause": "Pause",
+    "playTitle": "Play or pause auto-zoom (Space)",
+    "zoomOut": "Zoom out",
+    "zoomOutTitle": "Zoom out",
+    "zoomIn": "Zoom in",
+    "zoomInTitle": "Zoom in",
+    "pan": "Pan",
+    "panTitle": "Toggle pan mode — drag canvas or use arrow keys to explore",
+    "resetPan": "Reset",
+    "resetPanTitle": "Reset camera pan to center",
+    "zen": "Zen Mode",
+    "zenTitle": "Pure Zen Mode — no controls, plays & loops automatically (Z / Esc)",
+    "showControls": "Controls",
+    "showControlsTitle": "Show all controls and phase selector",
+    "minimalView": "Minimal View",
+    "minimalViewTitle": "Hide extra controls and return to minimal view"
   },
   "audio": {
     "on":    "Audio: On",

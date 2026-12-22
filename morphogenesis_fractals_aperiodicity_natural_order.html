@@ -197,7 +197,106 @@
             touch-action: none;
         }
         #glCanvas { z-index: 1; }
+        #glCanvas.pan-mode-active { cursor: grab; }
+        #glCanvas.pan-mode-active.is-panning { cursor: grabbing; }
         #hatCanvas { z-index: 5; pointer-events: none; }
+
+        /* ---------- Minimal Default Control Bar (Uncluttered Landing) ------- */
+        #minimalControlsBar {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 30;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 6px;
+            border-radius: 9999px;
+            max-width: calc(100vw - 24px);
+            pointer-events: auto;
+            transition: opacity var(--duration) var(--ease);
+        }
+        #minimalControlsBar .min-divider {
+            width: 1px;
+            height: 20px;
+            background: var(--border-strong);
+            margin: 0 2px;
+            flex-shrink: 0;
+        }
+        .min-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-height: 36px;
+            padding: 0 12px;
+            border-radius: 9999px;
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--text-secondary);
+            font-size: var(--fs-xs);
+            font-weight: 500;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: background-color var(--duration) var(--ease),
+                        border-color var(--duration) var(--ease),
+                        color var(--duration) var(--ease),
+                        transform 120ms var(--ease);
+        }
+        .min-btn:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: var(--border);
+            color: var(--text-primary);
+        }
+        .min-btn.active,
+        .min-btn[aria-pressed="true"] {
+            background: var(--accent-wash);
+            border-color: var(--accent-border);
+            color: var(--accent-strong);
+        }
+        .min-btn-primary {
+            background: var(--accent-wash);
+            border-color: var(--accent-border);
+            color: var(--text-primary);
+            font-weight: 600;
+            padding: 0 14px;
+        }
+        .min-btn-primary:hover {
+            background: var(--accent-wash-strong);
+            border-color: var(--accent);
+        }
+        .min-btn-icon {
+            min-width: 36px;
+            padding: 0;
+            font-size: var(--fs-md);
+            line-height: 1;
+        }
+        .min-btn-subtle {
+            color: var(--text-muted);
+            font-weight: 400;
+            padding: 0 10px;
+        }
+        .min-btn-subtle:hover {
+            color: var(--text-primary);
+        }
+        @media (max-width: 639px) {
+            #minimalControlsBar {
+                bottom: 12px;
+                padding: 4px;
+                gap: 2px;
+            }
+            .min-btn {
+                padding: 0 9px;
+                min-height: 34px;
+            }
+            .min-btn-icon {
+                min-width: 34px;
+            }
+            .min-btn-label-sm {
+                display: none;
+            }
+        }
 
         /* ---------- Primary action: Start / Pause auto-zoom ----------------- */
         .zen-center-btn,
@@ -264,7 +363,7 @@
             #topHeaderBar {
                 top: 16px;
                 left: 16px;
-                right: 148px;
+                right: 204px;
             }
             #thanksLink {
                 top: 16px;
@@ -393,17 +492,17 @@
             flex: none;
         }
         .sk-stack { display: flex; flex-direction: column; gap: 8px; flex: 1; }
-        .sk-top { position: absolute; top: 8px; left: 8px; width: 320px; }
-        .sk-bottom { position: absolute; bottom: 8px; left: 8px; right: 8px; max-width: 640px; }
-        .sk-center {
+        .sk-top-right { position: absolute; top: 16px; right: 16px; width: 150px; height: 36px; border-radius: 9999px; padding: 0 16px; }
+        .sk-dock {
             position: absolute;
-            top: 50%;
+            bottom: 20px;
             left: 50%;
-            transform: translate(-50%, -50%);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 8px;
+            transform: translateX(-50%);
+            width: 360px;
+            max-width: calc(100vw - 24px);
+            height: 48px;
+            border-radius: 9999px;
+            padding: 0 16px;
         }
         @keyframes sk-shimmer {
             0%   { background-position: 100% 0; }
@@ -531,25 +630,13 @@
     <!-- Subtle Atmospheric Vignette -->
     <div class="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,transparent_58%,rgba(2,6,23,0.78)_100%)] z-10"></div>
 
-    <!-- Boot skeleton: mirrors the real HUD geometry, never accepts input -->
+    <!-- Boot skeleton: mirrors the clean minimal HUD geometry, never accepts input -->
     <div id="bootSkeleton" class="fixed inset-0 z-30 pointer-events-none" aria-hidden="true">
-        <div class="sk-panel sk-top">
-            <span class="sk-dot"></span>
-            <span class="sk-stack">
-                <span class="sk-line" style="width: 160px"></span>
-                <span class="sk-line" style="width: 96px"></span>
-            </span>
+        <div class="sk-panel sk-top-right">
+            <span class="sk-line" style="width: 100%"></span>
         </div>
-        <div class="sk-center">
-            <span class="sk-line" style="width: 240px; height: 32px"></span>
-            <span class="sk-line" style="width: 160px"></span>
-        </div>
-        <div class="sk-panel sk-bottom">
-            <span class="sk-stack">
-                <span class="sk-line" style="width: 60%"></span>
-                <span class="sk-line" style="width: 80%"></span>
-                <span class="sk-line" style="width: 40%"></span>
-            </span>
+        <div class="sk-panel sk-dock">
+            <span class="sk-line" style="width: 100%"></span>
         </div>
     </div>
 
@@ -571,9 +658,9 @@
         </div>
     </div>
 
-    <!-- PURE ZEN MODE CENTER OVERLAY (Like Fullscreen Video Player Center Control) -->
+    <!-- PURE ZEN MODE OVERLAY (Hidden by default; auto-plays & loops with zero controls) -->
     <div id="zenModeOverlay" class="ui-force-hidden fixed inset-0 z-40 pointer-events-none flex items-center justify-center">
-        <div id="zenCenterControlWrap" class="flex flex-col items-center gap-3 transition-opacity duration-500 opacity-100 pointer-events-auto">
+        <div id="zenCenterControlWrap" class="flex flex-col items-center gap-3 transition-opacity duration-500" style="opacity: 0; pointer-events: none;">
             <button id="zenCenterPlayBtn" type="button" onclick="toggleCruiseFromZen(event)" class="zen-center-btn rounded-full px-7 py-4 flex items-center gap-3 text-white group cursor-pointer">
                 <span id="zenPlayIcon" class="w-9 h-9 rounded-full bg-sky-500/20 border border-sky-400/50 flex items-center justify-center text-sky-200 t-md shadow-[0_0_15px_rgba(56,189,248,0.35)] group-hover:bg-sky-500/25 transition">▶</span>
                 <div class="text-left pr-1">
@@ -588,20 +675,71 @@
         </div>
     </div>
 
-    <!-- Separate Top-Right Corner Support Pill -->
+    <!-- Separate Top-Right Corner Support Developer Pill -->
     <a id="thanksLink"
        href="https://justathanks.com/thavasimuni"
        target="_blank"
        rel="noopener noreferrer"
-       title="Support via Just a Thanks (opens in a new tab)"
+       title="Support the developer via Just a Thanks (opens in a new tab)"
        data-i18n-title="transport.thanksTitle"
        class="glass-panel t-xs font-semibold text-slate-100 inline-flex items-center gap-1.5 pointer-events-auto cursor-pointer">
         <span class="thanks-heart" aria-hidden="true">♥</span>
-        <span data-i18n="transport.thanksBtn">Thanks</span>
+        <span data-i18n="transport.thanksBtn">Support Developer</span>
     </a>
 
-    <!-- Top Navigation & Auto-Zoom Transport Bar -->
-    <header id="topHeaderBar" class="z-20 flex flex-col xl:flex-row xl:flex-wrap items-stretch xl:items-center justify-between gap-2 pointer-events-none transition-opacity duration-300">
+    <!-- Minimal Default Control Bar (Only Play/Pause, Zoom In/Out, Pan, Zen Mode + quiet Controls toggle) -->
+    <nav id="minimalControlsBar" class="glass-panel" aria-label="Playback and navigation controls">
+        <button id="minPlayBtn" type="button" onclick="toggleCruise()" title="Play or pause auto-zoom (Space)" data-i18n-title="minimal.playTitle" aria-pressed="false" class="min-btn min-btn-primary">
+            <span id="minPlayIcon" aria-hidden="true">▶</span>
+            <span id="minPlayLabel" data-i18n="minimal.play">Play</span>
+        </button>
+
+        <span class="min-divider" aria-hidden="true"></span>
+
+        <button id="minZoomOutBtn" type="button" onclick="nudgeZoom(-1)" onpointerdown="startHoldZoom(-1)" onpointerup="stopHoldZoom()" onpointerleave="stopHoldZoom()" onpointercancel="stopHoldZoom()" title="Zoom out" data-i18n-title="minimal.zoomOutTitle" aria-label="Zoom out" data-i18n-aria-label="minimal.zoomOut" class="min-btn min-btn-icon">
+            <span aria-hidden="true">−</span>
+        </button>
+        <button id="minZoomInBtn" type="button" onclick="nudgeZoom(1)" onpointerdown="startHoldZoom(1)" onpointerup="stopHoldZoom()" onpointerleave="stopHoldZoom()" onpointercancel="stopHoldZoom()" title="Zoom in" data-i18n-title="minimal.zoomInTitle" aria-label="Zoom in" data-i18n-aria-label="minimal.zoomIn" class="min-btn min-btn-icon">
+            <span aria-hidden="true">+</span>
+        </button>
+
+        <span class="min-divider" aria-hidden="true"></span>
+
+        <button id="minPanBtn" type="button" onclick="togglePanMode()" aria-pressed="false" title="Toggle pan mode — drag canvas or use arrow keys to explore" data-i18n-title="minimal.panTitle" class="min-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>
+            </svg>
+            <span data-i18n="minimal.pan">Pan</span>
+        </button>
+        <button id="minResetPanBtn" type="button" onclick="resetPan()" title="Reset camera pan to center" data-i18n-title="minimal.resetPanTitle" aria-label="Reset camera pan to center" data-i18n-aria-label="minimal.resetPanTitle" class="ui-force-hidden min-btn min-btn-subtle">
+            <span aria-hidden="true">↺</span>
+            <span class="min-btn-label-sm" data-i18n="minimal.resetPan">Reset</span>
+        </button>
+
+        <span class="min-divider" aria-hidden="true"></span>
+
+        <button id="minZenBtn" type="button" onclick="toggleZenMode(true)" title="Pure Zen Mode — no controls, plays &amp; loops automatically (Z / Esc)" data-i18n-title="minimal.zenTitle" class="min-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+            </svg>
+            <span data-i18n="minimal.zen">Zen Mode</span>
+        </button>
+
+        <span class="min-divider" aria-hidden="true"></span>
+
+        <button id="minShowControlsBtn" type="button" onclick="setControlsExpanded(true)" title="Show all controls and phase selector" data-i18n-title="minimal.showControlsTitle" aria-label="Show all controls and phase selector" data-i18n-aria-label="minimal.showControlsTitle" class="min-btn min-btn-subtle">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
+                <line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/>
+                <line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>
+                <line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
+            </svg>
+            <span class="min-btn-label-sm" data-i18n="minimal.showControls">Controls</span>
+        </button>
+    </nav>
+
+    <!-- Top Navigation & Auto-Zoom Transport Bar (Hidden on default load) -->
+    <header id="topHeaderBar" class="ui-force-hidden z-20 flex flex-col xl:flex-row xl:flex-wrap items-stretch xl:items-center justify-between gap-2 pointer-events-none transition-opacity duration-300">
         
         <!-- Brand & Live Telemetry -->
         <div class="glass-panel rounded-2xl px-4 py-2 flex flex-wrap items-center justify-between xl:justify-start gap-3 pointer-events-auto">
@@ -718,17 +856,21 @@
                 <button type="button" onclick="toggleControlPanel()" id="topToggleUIBtn" title="Hide or Show Bottom Panels" class="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 t-xs mono font-medium transition cursor-pointer" data-i18n="transport.hideBottomUI">
                     Hide Bottom UI
                 </button>
+
+                <button type="button" onclick="setControlsExpanded(false)" id="topMinimalBtn" title="Hide extra controls and return to minimal view" data-i18n-title="minimal.minimalViewTitle" class="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 t-xs mono font-medium transition cursor-pointer" data-i18n="minimal.minimalView">
+                    Minimal View
+                </button>
             </div>
         </div>
     </header>
 
-    <!-- Floating Restore Bottom UI Button (Visible when Bottom UI is hidden, but NOT in Zen Mode) -->
+    <!-- Floating Restore Bottom UI Button (Visible when Bottom UI is hidden in full controls mode, NOT in Zen/Minimal Mode) -->
     <button id="floatingShowUIBtn" type="button" onclick="toggleControlPanel()" class="ui-force-hidden fixed bottom-4 right-4 z-30 glass-panel px-4 py-2 t-xs mono text-slate-100 hover:text-white flex items-center gap-2 pointer-events-auto transition cursor-pointer" data-i18n="transport.showBottomUIFloating">
         ▲ Show Bottom UI & Controls
     </button>
 
-    <!-- Bottom HUD: Concept Card + 16-Phase Stepper + Lab Controls -->
-    <footer id="bottomHudContainer" class="fixed bottom-4 left-4 right-4 md:bottom-4 md:left-4 md:right-4 z-20 flex flex-col lg:flex-row lg:flex-nowrap items-stretch lg:items-end justify-between gap-3 pointer-events-none">
+    <!-- Bottom HUD: Concept Card + 16-Phase Stepper + Lab Controls (Hidden on default load) -->
+    <footer id="bottomHudContainer" class="ui-force-hidden fixed bottom-4 left-4 right-4 md:bottom-4 md:left-4 md:right-4 z-20 flex flex-col lg:flex-row lg:flex-nowrap items-stretch lg:items-end justify-between gap-3 pointer-events-none">
         
         <!-- Left Concept & 16-Phase Morphogenesis Stepper -->
         <div id="infoCard" class="glass-panel rounded-2xl p-4 max-w-2xl pointer-events-auto transition-all duration-300">
@@ -904,8 +1046,27 @@
                 "showBottomUI": "Show Bottom UI",
                 "showBottomUIFloating": "\u25b2 Show Bottom UI & Controls",
                 "flyBtn": "Fly.io",
-                "thanksBtn": "Thanks",
-                "thanksTitle": "Support via Just a Thanks (opens in a new tab)"
+                "thanksBtn": "Support Developer",
+                "thanksTitle": "Support the developer via Just a Thanks (opens in a new tab)"
+        },
+        "minimal": {
+                "play": "Play",
+                "pause": "Pause",
+                "playTitle": "Play or pause auto-zoom (Space)",
+                "zoomOut": "Zoom out",
+                "zoomOutTitle": "Zoom out",
+                "zoomIn": "Zoom in",
+                "zoomInTitle": "Zoom in",
+                "pan": "Pan",
+                "panTitle": "Toggle pan mode \u2014 drag canvas or use arrow keys to explore",
+                "resetPan": "Reset",
+                "resetPanTitle": "Reset camera pan to center",
+                "zen": "Zen Mode",
+                "zenTitle": "Pure Zen Mode \u2014 no controls, plays & loops automatically (Z / Esc)",
+                "showControls": "Controls",
+                "showControlsTitle": "Show all controls and phase selector",
+                "minimalView": "Minimal View",
+                "minimalViewTitle": "Hide extra controls and return to minimal view"
         },
         "audio": {
                 "on": "Audio: On",
@@ -1097,6 +1258,11 @@
                 const val = t(key);
                 if (val && val !== key) el.title = val;
             });
+            document.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
+                const key = el.getAttribute('data-i18n-aria-label');
+                const val = t(key);
+                if (val && val !== key) el.setAttribute('aria-label', val);
+            });
 
             // Dev phase copy is local; shared locale strings also serve production.
 
@@ -1203,6 +1369,10 @@
             complexity: 1.0,
             colorDrift: false,
             bottomUIHidden: false,
+            controlsExpanded: false,
+            panMode: false,
+            holdZoomDir: 0,
+            holdZoomTimer: null,
             zenMode: false,
             zenFadeTimer: null,
             paletteIdx: 0,
@@ -3621,66 +3791,78 @@
             const lbl = document.getElementById('cruiseLabel');
             const zenIcon = document.getElementById('zenPlayIcon');
             const zenLbl = document.getElementById('zenPlayLabel');
+            const minBtn = document.getElementById('minPlayBtn');
+            const minIcon = document.getElementById('minPlayIcon');
+            const minLbl = document.getElementById('minPlayLabel');
 
             if (state.autoCruise) {
-                icon.textContent = '⏸';
-                lbl.textContent = 'Pause Auto-Zoom';
-                btn.classList.add('ring-2', 'ring-sky-400/50');
+                if (icon) icon.textContent = '⏸';
+                if (lbl) lbl.textContent = t('transport.pause', 'Pause Auto-Zoom');
+                if (btn) btn.classList.add('ring-2', 'ring-sky-400/50');
                 if (zenIcon) zenIcon.textContent = '⏸';
-                if (zenLbl) zenLbl.textContent = 'Pause Pure Auto-Zoom';
+                if (zenLbl) zenLbl.textContent = t('zen.pausePrompt', 'Pause Pure Auto-Zoom');
+                if (minIcon) minIcon.textContent = '⏸';
+                if (minLbl) minLbl.textContent = t('minimal.pause', 'Pause');
+                if (minBtn) minBtn.setAttribute('aria-pressed', 'true');
             } else {
-                icon.textContent = '▶';
-                lbl.textContent = 'Start Auto-Zoom';
-                btn.classList.remove('ring-2', 'ring-sky-400/50');
+                if (icon) icon.textContent = '▶';
+                if (lbl) lbl.textContent = t('transport.start', 'Start Auto-Zoom');
+                if (btn) btn.classList.remove('ring-2', 'ring-sky-400/50');
                 if (zenIcon) zenIcon.textContent = '▶';
-                if (zenLbl) zenLbl.textContent = 'Start Pure Auto-Zoom';
+                if (zenLbl) zenLbl.textContent = t('zen.startPrompt', 'Start Pure Auto-Zoom');
+                if (minIcon) minIcon.textContent = '▶';
+                if (minLbl) minLbl.textContent = t('minimal.play', 'Play');
+                if (minBtn) minBtn.setAttribute('aria-pressed', 'false');
             }
         }
 
-        function scheduleZenControlAutoHide() {
+        function setZenControlsVisible(visible) {
             const wrap = document.getElementById('zenCenterControlWrap');
             if (!wrap) return;
-            wrap.style.opacity = '1';
-            wrap.style.pointerEvents = 'auto';
+            wrap.style.opacity = visible ? '1' : '0';
+            wrap.style.pointerEvents = visible ? 'auto' : 'none';
+        }
+
+        function scheduleZenControlAutoHide() {
+            setZenControlsVisible(true);
             if (state.zenFadeTimer) clearTimeout(state.zenFadeTimer);
 
             if (state.zenMode && state.autoCruise) {
                 state.zenFadeTimer = setTimeout(() => {
                     if (state.zenMode && state.autoCruise) {
-                        wrap.style.opacity = '0';
-                        wrap.style.pointerEvents = 'none';
+                        setZenControlsVisible(false);
                     }
                 }, 1800);
             }
         }
 
-        function toggleZenMode(forceState) {
-            state.zenMode = typeof forceState === 'boolean' ? forceState : !state.zenMode;
+        function applyChromeVisibility() {
             const topBar = document.getElementById('topHeaderBar');
-            const thanksLink = document.getElementById('thanksLink');
             const bottomHud = document.getElementById('bottomHudContainer');
             const floatBtn = document.getElementById('floatingShowUIBtn');
+            const minBar = document.getElementById('minimalControlsBar');
+            const thanksLink = document.getElementById('thanksLink');
             const zenOverlay = document.getElementById('zenModeOverlay');
             const audioToggleBtn = document.getElementById('audio-toggle');
 
             if (state.zenMode) {
                 setElementVisible(topBar, false);
-                setElementVisible(thanksLink, false);
                 setElementVisible(bottomHud, false);
                 setElementVisible(floatBtn, false);
+                setElementVisible(minBar, false);
+                setElementVisible(thanksLink, false);
                 setElementVisible(zenOverlay, true);
                 if (audioToggleBtn) audioToggleBtn.style.display = 'none';
-                syncCruiseUI();
-                scheduleZenControlAutoHide();
-                if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
-                    document.documentElement.requestFullscreen().catch(() => {});
-                }
-            } else {
+                return;
+            }
+
+            setElementVisible(zenOverlay, false);
+            setElementVisible(thanksLink, true);
+            if (audioToggleBtn) audioToggleBtn.style.display = '';
+
+            if (state.controlsExpanded) {
+                setElementVisible(minBar, false);
                 setElementVisible(topBar, true);
-                setElementVisible(thanksLink, true);
-                setElementVisible(zenOverlay, false);
-                if (audioToggleBtn) audioToggleBtn.style.display = '';
-                if (state.zenFadeTimer) clearTimeout(state.zenFadeTimer);
                 if (state.bottomUIHidden) {
                     setElementVisible(bottomHud, false);
                     setElementVisible(floatBtn, true);
@@ -3688,6 +3870,95 @@
                     setElementVisible(bottomHud, true);
                     setElementVisible(floatBtn, false);
                 }
+            } else {
+                setElementVisible(topBar, false);
+                setElementVisible(bottomHud, false);
+                setElementVisible(floatBtn, false);
+                setElementVisible(minBar, true);
+            }
+        }
+
+        function setControlsExpanded(expanded) {
+            state.controlsExpanded = Boolean(expanded);
+            if (state.controlsExpanded) {
+                state.bottomUIHidden = false;
+                const topBtn = document.getElementById('topToggleUIBtn');
+                if (topBtn) topBtn.textContent = t('transport.hideBottomUI', 'Hide Bottom UI');
+            }
+            applyChromeVisibility();
+        }
+
+        function syncPanResetVisibility() {
+            const resetBtn = document.getElementById('minResetPanBtn');
+            if (!resetBtn) return;
+            const isPanned = Math.abs(state.targetPanX) > 0.01 || Math.abs(state.targetPanY) > 0.01;
+            setElementVisible(resetBtn, isPanned);
+        }
+
+        function togglePanMode(forceState) {
+            state.panMode = typeof forceState === 'boolean' ? forceState : !state.panMode;
+            const panBtn = document.getElementById('minPanBtn');
+            if (panBtn) {
+                panBtn.classList.toggle('active', state.panMode);
+                panBtn.setAttribute('aria-pressed', String(state.panMode));
+            }
+            if (glCanvas) glCanvas.classList.toggle('pan-mode-active', state.panMode);
+        }
+
+        function resetPan() {
+            state.targetPanX = 0.0;
+            state.targetPanY = 0.0;
+            syncPanResetVisibility();
+        }
+
+        function nudgeZoom(dir) {
+            const step = 22.0;
+            state.targetZoomZ = Math.max(0, Math.min(TOTAL_Z, state.targetZoomZ + dir * step));
+            morphAudio.notifyActivity(window.currentMorphPhase || 1, false);
+        }
+
+        function startHoldZoom(dir) {
+            if (state.holdZoomTimer) clearTimeout(state.holdZoomTimer);
+            state.holdZoomTimer = setTimeout(() => {
+                state.holdZoomDir = dir;
+            }, 220);
+        }
+
+        function stopHoldZoom() {
+            if (state.holdZoomTimer) {
+                clearTimeout(state.holdZoomTimer);
+                state.holdZoomTimer = null;
+            }
+            state.holdZoomDir = 0;
+        }
+
+        function toggleZenMode(forceState) {
+            state.zenMode = typeof forceState === 'boolean' ? forceState : !state.zenMode;
+            if (state.zenFadeTimer) clearTimeout(state.zenFadeTimer);
+
+            if (state.zenMode) {
+                stopHoldZoom();
+                if (!state.autoCruise) {
+                    if (state.zoomZ >= TOTAL_Z - 1.0 && state.cruiseDir > 0) {
+                        state.zoomZ = 0.0;
+                        state.targetZoomZ = 0.0;
+                    } else if (state.zoomZ <= 1.0 && state.cruiseDir < 0) {
+                        state.zoomZ = TOTAL_Z;
+                        state.targetZoomZ = TOTAL_Z;
+                    }
+                    state.autoCruise = true;
+                    morphAudio.notifyActivity(window.currentMorphPhase || 1, true);
+                }
+                applyChromeVisibility();
+                syncCruiseUI();
+                // Pure Zen Mode starts with zero visible controls, just playing & looping.
+                setZenControlsVisible(false);
+                if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(() => {});
+                }
+            } else {
+                applyChromeVisibility();
+                syncCruiseUI();
                 if (document.fullscreenElement && document.exitFullscreen) {
                     document.exitFullscreen().catch(() => {});
                 }
@@ -3778,19 +4049,13 @@
 
         function toggleControlPanel() {
             state.bottomUIHidden = !state.bottomUIHidden;
-            const bottomHud = document.getElementById('bottomHudContainer');
-            const floatBtn = document.getElementById('floatingShowUIBtn');
             const topBtn = document.getElementById('topToggleUIBtn');
-
-            if (state.bottomUIHidden) {
-                setElementVisible(bottomHud, false);
-                if (!state.zenMode) setElementVisible(floatBtn, true);
-                if (topBtn) topBtn.textContent = t('transport.showBottomUI', 'Show Bottom UI');
-            } else {
-                if (!state.zenMode) setElementVisible(bottomHud, true);
-                setElementVisible(floatBtn, false);
-                if (topBtn) topBtn.textContent = t('transport.hideBottomUI', 'Hide Bottom UI');
+            if (topBtn) {
+                topBtn.textContent = state.bottomUIHidden
+                    ? t('transport.showBottomUI', 'Show Bottom UI')
+                    : t('transport.hideBottomUI', 'Hide Bottom UI');
             }
+            applyChromeVisibility();
         }
 
         function applySeedGenome(seed) {
@@ -3948,6 +4213,7 @@
                 lastX = e.clientX;
                 lastY = e.clientY;
                 downTime = performance.now();
+                glCanvas.classList.add('is-panning');
             }
             if (state.zenMode) scheduleZenControlAutoHide();
         });
@@ -3970,6 +4236,7 @@
                 state.targetPanY += ((m.midY - pinch.midY) / window.innerHeight) * 1.5;
                 pinch.midX = m.midX;
                 pinch.midY = m.midY;
+                syncPanResetVisibility();
                 morphAudio.notifyActivity(window.currentMorphPhase || 1, false);
                 return;
             }
@@ -3981,6 +4248,7 @@
             lastY = e.clientY;
             state.targetPanX -= dx * 1.5;
             state.targetPanY += dy * 1.5;
+            syncPanResetVisibility();
             // Audio: user is actively dragging/panning → play with idle timer
             morphAudio.notifyActivity(window.currentMorphPhase || 1, false);
         });
@@ -3992,6 +4260,7 @@
                     scheduleZenControlAutoHide();
                 }
                 isDragging = false;
+                glCanvas.classList.remove('is-panning');
             } else if (!pinch) {
                 // One finger lifted from a pinch: resume dragging from the other one.
                 const p = activePointers.values().next().value;
@@ -4002,6 +4271,9 @@
         };
         window.addEventListener('pointerup', endPointer);
         window.addEventListener('pointercancel', endPointer);
+        glCanvas.addEventListener('dblclick', () => {
+            if (state.zenMode) toggleZenMode(false);
+        });
 
         window.addEventListener('keydown', (e) => {
             if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
@@ -4013,6 +4285,28 @@
                 toggleZenMode();
             } else if (e.code === 'Escape' && state.zenMode) {
                 toggleZenMode(false);
+            } else if (e.code === 'ArrowLeft') {
+                e.preventDefault();
+                state.targetPanX -= 0.12;
+                syncPanResetVisibility();
+            } else if (e.code === 'ArrowRight') {
+                e.preventDefault();
+                state.targetPanX += 0.12;
+                syncPanResetVisibility();
+            } else if (e.code === 'ArrowUp') {
+                e.preventDefault();
+                state.targetPanY += 0.12;
+                syncPanResetVisibility();
+            } else if (e.code === 'ArrowDown') {
+                e.preventDefault();
+                state.targetPanY -= 0.12;
+                syncPanResetVisibility();
+            } else if (e.code === 'Equal' || e.code === 'NumpadAdd') {
+                e.preventDefault();
+                nudgeZoom(1);
+            } else if (e.code === 'Minus' || e.code === 'NumpadSubtract') {
+                e.preventDefault();
+                nudgeZoom(-1);
             }
         });
 
@@ -4265,14 +4559,31 @@ audioBtn.addEventListener("click", () => {
             const dt = Math.min(0.1, (now - state.lastFrameTime) * 0.001);
             state.lastFrameTime = now;
 
+            if (state.holdZoomDir !== 0) {
+                state.targetZoomZ = Math.max(0, Math.min(TOTAL_Z, state.targetZoomZ + state.holdZoomDir * 85.0 * dt));
+            }
+
             if (state.autoCruise) {
                 state.targetZoomZ += state.cruiseDir * BASE_Z_RATE * state.cruiseSpeed * dt;
                 if (state.targetZoomZ >= TOTAL_Z) {
-                    state.targetZoomZ = TOTAL_Z;
-                    toggleCruise();
+                    if (state.zenMode) {
+                        // Zen Mode loops seamlessly forever with no controls
+                        state.targetZoomZ = 0;
+                        state.zoomZ = 0;
+                        morphAudio.seekToPhase(1);
+                    } else {
+                        state.targetZoomZ = TOTAL_Z;
+                        toggleCruise();
+                    }
                 } else if (state.targetZoomZ <= 0) {
-                    state.targetZoomZ = 0;
-                    toggleCruise();
+                    if (state.zenMode) {
+                        state.targetZoomZ = TOTAL_Z;
+                        state.zoomZ = TOTAL_Z;
+                        morphAudio.seekToPhase(16);
+                    } else {
+                        state.targetZoomZ = 0;
+                        toggleCruise();
+                    }
                 }
             }
 
@@ -4308,7 +4619,7 @@ audioBtn.addEventListener("click", () => {
             const showLegend = (state.zoomZ >= 180 && state.zoomZ < 238) ||
                                (state.zoomZ >= 310 && state.zoomZ < 335) ||
                                (state.zoomZ >= 660 && state.zoomZ < 745);
-            document.getElementById('fieldLegend').style.display = showLegend && !state.zenMode ? 'block' : 'none';
+            document.getElementById('fieldLegend').style.display = showLegend && state.controlsExpanded && !state.zenMode ? 'block' : 'none';
 
             const tileZ = state.zoomZ < HAT_START ? -1 : sceneZ(state.zoomZ);
             renderStage2EinsteinCanvas(tileZ, now);
@@ -4332,6 +4643,12 @@ audioBtn.addEventListener("click", () => {
             toggleBinaryLifeRule,
             toggleColorDrift,
             toggleControlPanel,
+            setControlsExpanded,
+            togglePanMode,
+            resetPan,
+            nudgeZoom,
+            startHoldZoom,
+            stopHoldZoom,
             reseedApp,
             openFlyModal,
             closeFlyModal,
