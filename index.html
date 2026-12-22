@@ -1031,15 +1031,15 @@
         "minimal": {
                 "play": "Play",
                 "pause": "Pause",
-                "playTitle": "Play or pause auto-zoom (Space)",
+                "playTitle": "Play or pause timeline journey (Space)",
                 "zoomOut": "Zoom out",
-                "zoomOutTitle": "Zoom out",
+                "zoomOutTitle": "Zoom out of the visual (\u2212)",
                 "zoomIn": "Zoom in",
-                "zoomInTitle": "Zoom in",
+                "zoomInTitle": "Zoom into the visual (+)",
                 "pan": "Pan",
                 "panTitle": "Toggle pan mode \u2014 drag canvas or use arrow keys to explore",
                 "resetPan": "Reset",
-                "resetPanTitle": "Reset camera pan to center",
+                "resetPanTitle": "Reset zoom and pan to default view (0)",
                 "zen": "Zen Mode",
                 "zenTitle": "Pure Zen Mode \u2014 no controls, plays & loops automatically (Z / Esc)",
                 "showControls": "Controls",
@@ -1335,6 +1335,8 @@
             bottomUIHidden: false,
             controlsExpanded: false,
             panMode: false,
+            viewZoom: 1.0,
+            targetViewZoom: 1.0,
             holdZoomDir: 0,
             holdZoomTimer: null,
             zenMode: false,
@@ -1817,6 +1819,7 @@
             varying vec2 vUv;
             uniform vec2 uRes;
             uniform float uZoomZ;
+            uniform float uViewZoom;
             uniform vec2 uPan;
             uniform float uTime;
             uniform float uSeed;
@@ -1857,8 +1860,11 @@
                 float a = 0.5;
                 float g = exp2(-H);
                 mat2 m = mat2(0.8, 0.6, -0.6, 0.8);
-                for (int i = 0; i < 6; i++) {
-                    v += a * vnoise(p);
+                float maxOct = 6.0 + clamp(log2(max(uViewZoom, 1.0)) * 0.65, 0.0, 2.0);
+                for (int i = 0; i < 8; i++) {
+                    float w = clamp(maxOct - float(i), 0.0, 1.0);
+                    if (w <= 0.001) break;
+                    v += a * w * vnoise(p);
                     p = m * p * 2.03 + vec2(13.7, 29.3);
                     a *= g;
                 }
@@ -1919,7 +1925,7 @@
                 float scale = 1.0;
                 float dGasket = dOuter;
 
-                for (int i = 0; i < 8; i++) {
+                for (int i = 0; i < 14; i++) {
                     float fi = float(i);
                     float stepWeight = clamp(iterFloat - fi, 0.0, 1.0);
                     if (stepWeight <= 0.001) break;
@@ -1955,7 +1961,7 @@
             float deSierpinskiPyramid(vec3 p, out float trap) {
                 trap = 1e9;
                 float s = 1.0;
-                for (int i = 0; i < 8; i++) {
+                for (int i = 0; i < 10; i++) {
                     if (p.x + p.y < 0.0) p.xy = -p.yx;
                     if (p.x + p.z < 0.0) p.xz = -p.zx;
                     if (p.y + p.z < 0.0) p.yz = -p.zy;
@@ -1971,7 +1977,7 @@
                 vec3 d = abs(p) - vec3(1.0);
                 float dis = min(max(d.x, max(d.y, d.z)), 0.0) + length(max(d, 0.0));
                 float s = 1.0;
-                for (int i = 0; i < 5; i++) {
+                for (int i = 0; i < 6; i++) {
                     vec3 a = mod(p * s, 2.0) - 1.0;
                     s *= 3.0;
                     vec3 r = abs(1.0 - 3.0 * abs(a));
@@ -1991,7 +1997,7 @@
                 float r = 0.0;
                 trap = 1e9;
                 float pwr = uBulbPower;
-                for (int i = 0; i < 7; i++) {
+                for (int i = 0; i < 8; i++) {
                     r = length(z);
                     if (r > 2.5) break;
                     trap = min(trap, abs(z.y) + 0.35 * r);
@@ -2028,9 +2034,9 @@
                 return mix(d, planeD, wPlane);
             }
 
-            vec3 calcNormalStage1(vec3 p, float z) {
+            vec3 calcNormalStage1(vec3 p, float z, float eps) {
                 float dummy;
-                vec2 e = vec2(0.002, 0.0);
+                vec2 e = vec2(max(2e-5, eps), 0.0);
                 return normalize(vec3(
                     mapStage1(p + e.xyy, z, dummy) - mapStage1(p - e.xyy, z, dummy),
                     mapStage1(p + e.yxy, z, dummy) - mapStage1(p - e.yxy, z, dummy),
@@ -2040,11 +2046,15 @@
 
             vec3 renderStage1(vec2 uv, float z) {
                 // 1. At Z = 0..18: Keep the entire equilateral triangle fully framed in the center of the screen
-                //    while carving out recursion steps N = 0 -> 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 one by one!
+                //    while carving out recursion steps N = 0 -> 1 -> 2 -> ... -> 8 one by one.
                 // 2. At Z = 18..35: Smoothly zoom into the top sub-triangle of the Sierpinski gasket before 3D extrusion.
-                float iterFloat = clamp(z * 0.42 * uComplexity, 0.0, 8.0);
+                // 3. Manual spatial zoom (uViewZoom) divides world scale directly and unlocks deeper recursion levels (up to N=14).
+                float baseIter = clamp(z * 0.42 * uComplexity, 0.0, 8.0);
+                float extraZoomIter = baseIter > 0.5 ? log2(max(uViewZoom, 1.0)) * 1.4 : 0.0;
+                float iterFloat = clamp(baseIter + extraZoomIter, 0.0, 14.0);
                 float zoomInProgress = smoothstep(16.0, 35.0, z);
-                float scale2D = mix(2.55, 0.42, zoomInProgress);
+                float scale2D = mix(2.55, 0.42, zoomInProgress) / max(uViewZoom, 0.01);
+                float px = scale2D / max(min(uRes.x, uRes.y), 1.0);
 
                 // Center the full equilateral triangle visually at (0, -0.18) and zoom toward the top sub-gasket
                 vec2 focalTarget = mix(vec2(0.0, 0.14), vec2(0.0, 0.50), zoomInProgress);
@@ -2053,13 +2063,13 @@
                 float trap2D, carveGlow;
                 float d2 = deSierpinskiStepByStep2D(p2, iterFloat, trap2D, carveGlow);
 
-                // Render both the filled interior of the remaining Sierpinski sub-triangles AND crisp glowing edges
-                float insideMask = smoothstep(0.006 * scale2D, -0.006 * scale2D, d2);
-                float edgeMask   = smoothstep(0.022 * scale2D, 0.0, abs(d2));
-                float outerGlow  = exp(-9.0 * max(d2, 0.0) / scale2D);
+                // Screen-pixel-accurate SDF anti-aliasing so edges stay razor-sharp at any zoom level
+                float insideMask = smoothstep(1.25 * px, -1.25 * px, d2);
+                float edgeMask   = smoothstep(2.2 * px, 0.0, abs(d2));
+                float outerGlow  = exp(-14.0 * max(d2, 0.0) / max(scale2D, 1e-5));
 
                 vec3 basePal = getPalette(trap2D * 0.28 + 0.12, uPalette);
-                vec3 bgCol   = vec3(0.02, 0.03, 0.06) + basePal * 0.12 * outerGlow;
+                vec3 bgCol   = vec3(0.02, 0.03, 0.06) + basePal * 0.10 * outerGlow;
 
                 // Subtle internal geometric grid inside the solid triangle so N=0 looks crisp and architectural
                 float internalBary = 0.82 + 0.18 * cos((p2.y - 0.14) * 12.0);
@@ -2069,14 +2079,13 @@
                 col2D += mix(basePal, vec3(0.92, 0.98, 1.0), 0.65) * edgeMask * 0.95;
                 col2D += vec3(0.35, 0.92, 1.0) * clamp(carveGlow, 0.0, 1.2) * 0.75;
 
-                // River / branching-vein overlay (Phase 1): a small fractal bifurcating
-                // network that foreshadows the vascular / neural / alveolar branching
-                // systems visited in later phases (L-system abs-fold, D ~ 1.6).
+                // River / branching-vein overlay (Phase 1): scale-aware SDF width stays crisp under zoom
                 {
                     float riverGate = 1.0 - smoothstep(26.0, 34.0, z);
                     if (riverGate > 0.001) {
                         vec2 rp = p2 * 1.35 + vec2(0.05, -0.10);
-                        float rw = 0.013;
+                        float rw = max(1.8 * px, 0.013 / max(uViewZoom, 1.0));
+                        float riverAA = max(1.5 * px, 0.0005 * scale2D);
                         float river = 0.0;
                         for (int k = 0; k < 5; k++) {
                             float kf = float(k);
@@ -2084,7 +2093,7 @@
                             float ca = cos(0.32 + kf * 0.07); float sa = sin(0.32 + kf * 0.07);
                             rp = vec2(rp.x * ca - rp.y * sa, rp.x * sa + rp.y * ca);
                             float seg = abs(rp.y) - rw;
-                            river += smoothstep(0.012, 0.0, seg) * exp(-kf * 0.32);
+                            river += smoothstep(riverAA, 0.0, seg) * exp(-kf * 0.32);
                             rw *= 0.72;
                         }
                         float riverMask = clamp(river * riverGate, 0.0, 1.0);
@@ -2108,15 +2117,19 @@
                 vec3 fw = normalize(ta - ro);
                 vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
                 vec3 up = cross(rt, fw);
-                vec3 rd = normalize(uv.x * rt + uv.y * up + 1.35 * fw);
+                float focalLen = 1.35 * max(uViewZoom, 0.1);
+                vec3 rd = normalize(uv.x * rt + uv.y * up + focalLen * fw);
 
+                // Distance- & zoom-adaptive raymarch precision so 3D fractals stay crisp up close
+                float pxAng = 1.0 / max(min(uRes.x, uRes.y) * focalLen, 1.0);
                 float t = 0.0;
                 float trap = 0.0;
                 bool hit = false;
-                for (int i = 0; i < 64; i++) {
+                for (int i = 0; i < 96; i++) {
                     vec3 pos = ro + rd * t;
                     float h = mapStage1(pos, z, trap);
-                    if (h < 0.0018) { hit = true; break; }
+                    float hitEps = max(1.5e-5, t * pxAng * 1.1);
+                    if (h < hitEps) { hit = true; break; }
                     if (t > 6.0) break;
                     t += h * 0.85;
                 }
@@ -2124,7 +2137,8 @@
                 vec3 col3D = vec3(0.02, 0.03, 0.06);
                 if (hit) {
                     vec3 pos = ro + rd * t;
-                    vec3 n = calcNormalStage1(pos, z);
+                    float normEps = max(2e-5, t * pxAng * 0.9);
+                    vec3 n = calcNormalStage1(pos, z, normEps);
                     vec3 lig = normalize(vec3(0.6, 0.8, 0.5));
                     float dif = clamp(dot(n, lig), 0.0, 1.0);
                     float rim = pow(clamp(1.0 + dot(n, rd), 0.0, 1.0), 3.0);
@@ -3121,7 +3135,8 @@
                 if (z < 192.0) {
                     col = renderStage1(uv, z);
                 } else if (z > 550.0) {
-                    col = renderStage3(uv, z);
+                    vec2 viewUv = uv / max(uViewZoom, 0.01) + uPan * 0.5;
+                    col = renderStage3(viewUv, z);
                 } else {
                     float g = length(uv);
                     col = mix(vec3(0.07, 0.04, 0.08), vec3(0.02, 0.03, 0.06), g);
@@ -3164,6 +3179,7 @@
         const uLocs = {
             uRes: gl.getUniformLocation(prog, 'uRes'),
             uZoomZ: gl.getUniformLocation(prog, 'uZoomZ'),
+            uViewZoom: gl.getUniformLocation(prog, 'uViewZoom'),
             uPan: gl.getUniformLocation(prog, 'uPan'),
             uTime: gl.getUniformLocation(prog, 'uTime'),
             uSeed: gl.getUniformLocation(prog, 'uSeed'),
@@ -3232,14 +3248,14 @@
 
             const minDim = Math.min(w, h);
             const localProgress = ((z - 180.0) % 97.5) / 97.5;
-            const zoomFactor = Math.pow(1.68, localProgress) * (minDim / 18.5);
+            const zoomFactor = Math.pow(1.68, localProgress) * (minDim / 18.5) * state.viewZoom;
 
             const tiltY = 1.0 - 0.42 * wStd3D - 0.12 * wCity + 0.08 * wTrue3D;
-            const rotAzimuth = (z - 180.0) * 0.0042 + state.panX * 0.6;
+            const rotAzimuth = (z - 180.0) * 0.0042;
             const cosA = Math.cos(rotAzimuth), sinA = Math.sin(rotAzimuth);
 
-            const cxScreen = w * 0.5;
-            const cyScreen = h * (0.5 + 0.07 * wStd3D + 0.05 * wCity);
+            const cxScreen = w * 0.5 - state.panX * minDim * 0.45 * state.viewZoom;
+            const cyScreen = h * (0.5 + 0.07 * wStd3D + 0.05 * wCity) + state.panY * minDim * 0.45 * state.viewZoom;
 
             const sorted = state.hatTiles.slice().map(t => {
                 const rx = t.cx * cosA - t.cy * sinA;
@@ -3262,7 +3278,8 @@
                 const tileCenterX = cxScreen + rx * zoomFactor;
                 const tileCenterY = cyScreen + ry * zoomFactor * tiltY;
 
-                if (tileCenterX < -220 || tileCenterX > w + 220 || tileCenterY < -220 || tileCenterY > h + 260) {
+                const cullPad = Math.max(220, zoomFactor * 2.5);
+                if (tileCenterX < -cullPad || tileCenterX > w + cullPad || tileCenterY < -cullPad || tileCenterY > h + cullPad + 60) {
                     continue;
                 }
 
@@ -3656,11 +3673,21 @@
             applyChromeVisibility();
         }
 
+        const MIN_VIEW_ZOOM = 0.5;
+        const MAX_VIEW_ZOOM = 64.0;
+
         function syncPanResetVisibility() {
             const resetBtn = document.getElementById('minResetPanBtn');
             if (!resetBtn) return;
             const isPanned = Math.abs(state.targetPanX) > 0.01 || Math.abs(state.targetPanY) > 0.01;
-            setElementVisible(resetBtn, isPanned);
+            const isZoomed = Math.abs(state.targetViewZoom - 1.0) > 0.02;
+            setElementVisible(resetBtn, isPanned || isZoomed);
+            const lbl = resetBtn.querySelector('.min-btn-label-sm');
+            if (lbl) {
+                lbl.textContent = isZoomed
+                    ? `${state.targetViewZoom >= 10 ? state.targetViewZoom.toFixed(0) : state.targetViewZoom.toFixed(1)}×`
+                    : t('minimal.resetPan', 'Reset');
+            }
         }
 
         function togglePanMode(forceState) {
@@ -3676,12 +3703,14 @@
         function resetPan() {
             state.targetPanX = 0.0;
             state.targetPanY = 0.0;
+            state.targetViewZoom = 1.0;
             syncPanResetVisibility();
         }
 
         function nudgeZoom(dir) {
-            const step = 22.0;
-            state.targetZoomZ = Math.max(0, Math.min(TOTAL_Z, state.targetZoomZ + dir * step));
+            const factor = dir > 0 ? 1.45 : (1.0 / 1.45);
+            state.targetViewZoom = Math.max(MIN_VIEW_ZOOM, Math.min(MAX_VIEW_ZOOM, state.targetViewZoom * factor));
+            syncPanResetVisibility();
             morphAudio.notifyActivity(window.currentMorphPhase || 1, false);
         }
 
@@ -3925,24 +3954,22 @@
         }
 
         // Mouse Wheel, Trackpad Pinch, Touch Gestures, Drag, Zen Wakeup & Keyboard Input
-        const Z_PER_PINCH_OCTAVE = 260.0;   // zoom units per doubling of finger spread
-
+        // Normal scroll / pinch zooms spatially into the fractal/scene (uViewZoom).
+        // Hold Shift + scroll to scrub the timeline (Z).
         window.addEventListener('wheel', (e) => {
             if (e.target && e.target.closest && e.target.closest('#flyModal')) return;
-            // A trackpad pinch arrives as a wheel event with ctrlKey set. Treat it as
-            // an analogue gesture and suppress the browser's own page zoom.
-            let delta;
-            if (e.ctrlKey) {
-                e.preventDefault();
-                delta = -e.deltaY * 0.5;
-            } else {
-                // Mouse wheels report ~100 per notch, trackpads much smaller values.
+            e.preventDefault();
+            if (e.shiftKey && !e.ctrlKey) {
                 const notch = Math.max(-1, Math.min(1, e.deltaY / 100));
-                delta = notch * 3.8;
+                state.targetZoomZ = Math.max(0, Math.min(TOTAL_Z, state.targetZoomZ + notch * 3.8));
+            } else {
+                const raw = e.ctrlKey ? -e.deltaY * 0.012 : -e.deltaY * 0.0022;
+                const clamped = Math.max(-0.5, Math.min(0.5, raw));
+                state.targetViewZoom = Math.max(MIN_VIEW_ZOOM, Math.min(MAX_VIEW_ZOOM, state.targetViewZoom * Math.exp(clamped)));
+                syncPanResetVisibility();
             }
-            state.targetZoomZ = Math.max(0, Math.min(TOTAL_Z, state.targetZoomZ + delta));
             if (state.zenMode) scheduleZenControlAutoHide();
-            // Audio: user is actively scrolling → play with idle timer
+            // Audio: user is actively exploring → play with idle timer
             morphAudio.notifyActivity(window.currentMorphPhase || 1, false);
         }, { passive: false });
 
@@ -3968,7 +3995,7 @@
         const startPinch = () => {
             const m = pinchMetrics();
             if (!m) return;
-            pinch = { dist: m.dist, midX: m.midX, midY: m.midY, zoom: state.targetZoomZ };
+            pinch = { dist: m.dist, midX: m.midX, midY: m.midY, viewZoom: state.targetViewZoom };
             isDragging = false;
         };
 
@@ -3991,17 +4018,17 @@
                 activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
             }
 
-            // Two fingers: pinch to zoom (log-distance, so in/out are symmetric)
-            // and drag the midpoint to pan.
+            // Two fingers: pinch to zoom spatially into the visual (log-distance, symmetric)
+            // and drag the midpoint to pan at the current zoom scale.
             if (activePointers.size >= 2) {
                 const m = pinchMetrics();
                 if (!m) return;
                 if (!pinch) startPinch();
-                const ratio = Math.log2(m.dist / pinch.dist);
-                state.targetZoomZ = Math.max(0, Math.min(TOTAL_Z,
-                    pinch.zoom + ratio * Z_PER_PINCH_OCTAVE));
-                state.targetPanX -= ((m.midX - pinch.midX) / window.innerWidth) * 1.5;
-                state.targetPanY += ((m.midY - pinch.midY) / window.innerHeight) * 1.5;
+                const ratio = m.dist / pinch.dist;
+                state.targetViewZoom = Math.max(MIN_VIEW_ZOOM, Math.min(MAX_VIEW_ZOOM, pinch.viewZoom * ratio));
+                const panScale = 1.8 / Math.max(0.25, state.viewZoom);
+                state.targetPanX -= ((m.midX - pinch.midX) / window.innerWidth) * panScale;
+                state.targetPanY += ((m.midY - pinch.midY) / window.innerHeight) * panScale;
                 pinch.midX = m.midX;
                 pinch.midY = m.midY;
                 syncPanResetVisibility();
@@ -4014,8 +4041,9 @@
             const dy = (e.clientY - lastY) / window.innerHeight;
             lastX = e.clientX;
             lastY = e.clientY;
-            state.targetPanX -= dx * 1.5;
-            state.targetPanY += dy * 1.5;
+            const panScale = 1.8 / Math.max(0.25, state.viewZoom);
+            state.targetPanX -= dx * panScale;
+            state.targetPanY += dy * panScale;
             syncPanResetVisibility();
             // Audio: user is actively dragging/panning → play with idle timer
             morphAudio.notifyActivity(window.currentMorphPhase || 1, false);
@@ -4055,20 +4083,23 @@
                 toggleZenMode(false);
             } else if (e.code === 'ArrowLeft') {
                 e.preventDefault();
-                state.targetPanX -= 0.12;
+                state.targetPanX -= 0.14 / Math.max(0.25, state.viewZoom);
                 syncPanResetVisibility();
             } else if (e.code === 'ArrowRight') {
                 e.preventDefault();
-                state.targetPanX += 0.12;
+                state.targetPanX += 0.14 / Math.max(0.25, state.viewZoom);
                 syncPanResetVisibility();
             } else if (e.code === 'ArrowUp') {
                 e.preventDefault();
-                state.targetPanY += 0.12;
+                state.targetPanY += 0.14 / Math.max(0.25, state.viewZoom);
                 syncPanResetVisibility();
             } else if (e.code === 'ArrowDown') {
                 e.preventDefault();
-                state.targetPanY -= 0.12;
+                state.targetPanY -= 0.14 / Math.max(0.25, state.viewZoom);
                 syncPanResetVisibility();
+            } else if (e.code === 'Digit0' && !e.ctrlKey && !e.metaKey) {
+                e.preventDefault();
+                resetPan();
             } else if (e.code === 'Equal' || e.code === 'NumpadAdd') {
                 e.preventDefault();
                 nudgeZoom(1);
@@ -4328,7 +4359,8 @@ audioBtn.addEventListener("click", () => {
             state.lastFrameTime = now;
 
             if (state.holdZoomDir !== 0) {
-                state.targetZoomZ = Math.max(0, Math.min(TOTAL_Z, state.targetZoomZ + state.holdZoomDir * 85.0 * dt));
+                state.targetViewZoom = Math.max(MIN_VIEW_ZOOM, Math.min(MAX_VIEW_ZOOM, state.targetViewZoom * Math.exp(state.holdZoomDir * 1.15 * dt)));
+                syncPanResetVisibility();
             }
 
             if (state.autoCruise) {
@@ -4356,12 +4388,14 @@ audioBtn.addEventListener("click", () => {
             }
 
             state.zoomZ += (state.targetZoomZ - state.zoomZ) * Math.min(1.0, dt * 5.0);
-            state.panX += (state.targetPanX - state.panX) * Math.min(1.0, dt * 4.0);
-            state.panY += (state.targetPanY - state.panY) * Math.min(1.0, dt * 4.0);
+            state.viewZoom *= Math.pow(state.targetViewZoom / state.viewZoom, Math.min(1.0, dt * 8.0));
+            state.panX += (state.targetPanX - state.panX) * Math.min(1.0, dt * 6.0);
+            state.panY += (state.targetPanY - state.panY) * Math.min(1.0, dt * 6.0);
 
             gl.useProgram(prog);
             gl.uniform2f(uLocs.uRes, glCanvas.width, glCanvas.height);
             gl.uniform1f(uLocs.uZoomZ, state.zoomZ);
+            gl.uniform1f(uLocs.uViewZoom, state.viewZoom);
             // Phase 8 City Skyline: zoom-out + pan camera transition
             let phase8PanX = 0.0, phase8PanY = 0.0;
             if (state.zoomZ >= 375.0 && state.zoomZ <= 472.5) {

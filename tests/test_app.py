@@ -64,11 +64,17 @@ async def verify_environment_buttons(page, env_name, target_url, errors):
     await asyncio.sleep(0.1)
     mp_off = await page.evaluate("state.autoCruise")
 
-    z_before = await page.evaluate("state.targetZoomZ")
+    # Spatial zoom (must zoom state.targetViewZoom without moving timeline state.targetZoomZ!)
+    tz_before = await page.evaluate("state.targetZoomZ")
+    vz_before = await page.evaluate("state.targetViewZoom")
     await (await page.wait_for_selector("#minZoomInBtn")).click()
-    z_in = await page.evaluate("state.targetZoomZ")
+    await (await page.wait_for_selector("#minZoomInBtn")).click()
+    vz_in = await page.evaluate("state.targetViewZoom")
+    tz_after_in = await page.evaluate("state.targetZoomZ")
+    reset_zoom_vis = await page.evaluate("!document.getElementById('minResetPanBtn').classList.contains('ui-force-hidden')")
     await (await page.wait_for_selector("#minZoomOutBtn")).click()
-    z_out = await page.evaluate("state.targetZoomZ")
+    await (await page.wait_for_selector("#minZoomOutBtn")).click()
+    vz_out = await page.evaluate("state.targetViewZoom")
 
     min_pan = await page.wait_for_selector("#minPanBtn")
     await min_pan.click()
@@ -78,16 +84,19 @@ async def verify_environment_buttons(page, env_name, target_url, errors):
     panned_state = await page.evaluate("({ x: state.targetPanX, resetVis: !document.getElementById('minResetPanBtn').classList.contains('ui-force-hidden') })")
     await (await page.wait_for_selector("#minResetPanBtn")).click()
     await asyncio.sleep(0.1)
-    reset_state = await page.evaluate("({ x: state.targetPanX, resetHidden: document.getElementById('minResetPanBtn').classList.contains('ui-force-hidden') })")
+    reset_state = await page.evaluate("({ x: state.targetPanX, vz: state.targetViewZoom, resetHidden: document.getElementById('minResetPanBtn').classList.contains('ui-force-hidden') })")
     await min_pan.click()
     pan_off = await page.evaluate("!state.panMode")
 
-    if (mp_on and not mp_off and z_in > z_before + 10 and z_out < z_in - 10
+    if (mp_on and not mp_off
+        and vz_in > vz_before * 1.8 and abs(tz_after_in - tz_before) < 0.001
+        and reset_zoom_vis and vz_out < vz_in * 0.6
         and pan_on and panned_state["x"] > 0.05 and panned_state["resetVis"]
-        and abs(reset_state["x"]) < 0.001 and reset_state["resetHidden"] and pan_off):
-        print(f"  ✓ [{env_name}] Minimal controls passed (#minPlayBtn, #minZoomIn/Out, #minPanBtn, #minResetPanBtn)")
+        and abs(reset_state["x"]) < 0.001 and abs(reset_state["vz"] - 1.0) < 0.001
+        and reset_state["resetHidden"] and pan_off):
+        print(f"  ✓ [{env_name}] Minimal controls passed (spatial zoom, pan toggle, reset view, timeline unchanged)")
     else:
-        errors.append(f"[{env_name}] Minimal controls failed")
+        errors.append(f"[{env_name}] Minimal controls failed: vz=({vz_before},{vz_in},{vz_out}), tz=({tz_before},{tz_after_in}), pan={panned_state}, reset={reset_state}")
 
     # 0c. Pure Zen Mode from Minimal Bar (zero controls, auto-plays & loops)
     await (await page.wait_for_selector("#minZenBtn")).click()
