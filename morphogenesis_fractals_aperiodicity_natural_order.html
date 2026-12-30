@@ -660,11 +660,7 @@
         /* Detect WebGL before the engine boots so the designed empty state can
            take over instead of leaving a silent black canvas. */
         (function () {
-            try {
-                var probe = document.createElement('canvas');
-                var ctx = probe.getContext('webgl') || probe.getContext('experimental-webgl');
-                if (!ctx) document.documentElement.classList.add('no-webgl');
-            } catch (e) {
+            if (!window.WebGLRenderingContext) {
                 document.documentElement.classList.add('no-webgl');
             }
         })();
@@ -1917,7 +1913,7 @@
             }
         `;
 
-        const FRAG_SRC = `
+        const FRAG_STAGE1_SRC = `
             #ifdef GL_FRAGMENT_PRECISION_HIGH
             precision highp float;
             #else
@@ -1953,50 +1949,6 @@
                 return (abs(x) + abs(y) > 1e-6) ? atan(y, x) : 0.0;
             }
 
-
-            // Paired with boundaryField() in JS. Coordinates are screen-centred UV.
-            float referenceField(vec2 p) {
-                return p.x - 0.12 * sin(3.0 * p.y + uBoundarySeed)
-                           - 0.04 * sin(8.0 * p.y + uBoundarySeed * 0.4);
-            }
-
-            float hash21(vec2 p) {
-                p = fract(p * vec2(234.34, 435.345));
-                p += dot(p, p + 34.23);
-                return fract(p.x * p.y);
-            }
-
-            vec2 hash22(vec2 p) {
-                float n = hash21(p);
-                return vec2(n, hash21(p + n + 19.19));
-            }
-
-            float vnoise(vec2 p) {
-                vec2 i = floor(p);
-                vec2 f = fract(p);
-                vec2 u = f * f * (3.0 - 2.0 * f);
-                float a = hash21(i);
-                float b = hash21(i + vec2(1.0, 0.0));
-                float c = hash21(i + vec2(0.0, 1.0));
-                float d = hash21(i + vec2(1.0, 1.0));
-                return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-            }
-
-            float fbm(vec2 p, float H) {
-                float v = 0.0;
-                float a = 0.5;
-                float g = exp2(-H);
-                mat2 m = mat2(0.8, 0.6, -0.6, 0.8);
-                float maxOct = 6.0 + clamp(log2(max(uViewZoom, 1.0)) * 0.65, 0.0, 2.0);
-                for (int i = 0; i < 8; i++) {
-                    float w = clamp(maxOct - float(i), 0.0, 1.0);
-                    if (w <= 0.001) break;
-                    v += a * w * vnoise(p);
-                    p = m * p * 2.03 + vec2(13.7, 29.3);
-                    a *= g;
-                }
-                return v;
-            }
 
             vec3 getPalette(float t, int palIdx) {
                 float phase = t + uColorDrift * uTime * 0.06;
@@ -2295,13 +2247,13 @@
                 float t = 0.0;
                 float trap = 0.0;
                 bool hit = false;
-                for (int i = 0; i < 72; i++) {
+                for (int i = 0; i < 52; i++) {
                     vec3 pos = ro + rd * t;
                     float h = mapStage1(pos, z, trap);
                     float hitEps = max(2.5e-5, t * pxAng * 1.15);
                     if (h < hitEps) { hit = true; break; }
                     if (t > 6.0) break;
-                    t += h * 0.92;
+                    t += h * 0.94;
                 }
 
                 vec3 col3D = vec3(0.02, 0.03, 0.06);
@@ -2318,9 +2270,8 @@
                     float ao = 1.0;
                     float aoDummy;
                     float aoBase = max(0.008, t * 0.03);
-                    ao -= 0.42 * max(0.0, aoBase - mapStage1(pos + n * aoBase, z, aoDummy)) / aoBase;
-                    ao -= 0.24 * max(0.0, aoBase * 2.5 - mapStage1(pos + n * aoBase * 2.5, z, aoDummy)) / (aoBase * 2.5);
-                    ao -= 0.14 * max(0.0, aoBase * 5.0 - mapStage1(pos + n * aoBase * 5.0, z, aoDummy)) / (aoBase * 5.0);
+                    ao -= 0.45 * max(0.0, aoBase - mapStage1(pos + n * aoBase, z, aoDummy)) / aoBase;
+                    ao -= 0.25 * max(0.0, aoBase * 3.0 - mapStage1(pos + n * aoBase * 3.0, z, aoDummy)) / (aoBase * 3.0);
                     ao = clamp(ao, 0.32, 1.0);
                     vec3 base = getPalette(trap * 0.42 + 0.15, uPalette);
 
@@ -2335,6 +2286,119 @@
                           + vec3(0.48, 0.78, 1.0) * rim * 0.58 * ao;
                 }
                 return mix(col2D, col3D, blend3D);
+            }
+
+            // ----------------------------------------------------------------
+
+            void main() {
+                vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
+                float z = uZoomZ;
+                vec3 col = renderStage1(uv, z);
+                if (z >= 170.0) {
+                    col = mix(col, vec3(0.05, 0.03, 0.06), safeSmoothstep(170.0, 180.0, z));
+                }
+                gl_FragColor = vec4(col, 1.0);
+            }
+        `;
+
+        const FRAG_STAGE3_SRC = `
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            precision highp float;
+            #else
+            precision mediump float;
+            #endif
+            varying vec2 vUv;
+            uniform vec2 uRes;
+            uniform float uZoomZ;
+            uniform float uViewZoom;
+            uniform vec2 uPan;
+            uniform float uTime;
+            uniform float uSeed;
+            uniform int uPalette;
+            uniform float uComplexity;
+            uniform float uBulbPower;
+            uniform float uHurst;
+            uniform vec2 uShoreAnchor;
+            uniform float uColorDrift;
+            uniform float uBinaryGlitch;
+            uniform float uBoundarySeed;
+            uniform float uPrelude;
+
+            #define PI 3.14159265359
+
+            // Branchless GLSL ES 1.00 safe smoothstep: avoids undefined behavior on mobile
+            // GPUs when edge0 >= edge1, and guards against zero-width division/NaN.
+            float safeSmoothstep(float a, float b, float x) {
+                float d = b - a;
+                float t = clamp(abs(d) > 1e-7 ? (x - a) / d : step(a, x), 0.0, 1.0);
+                return t * t * (3.0 - 2.0 * t);
+            }
+            float safeAtan(float y, float x) {
+                return (abs(x) + abs(y) > 1e-6) ? atan(y, x) : 0.0;
+            }
+
+
+            // Paired with boundaryField() in JS. Coordinates are screen-centred UV.
+            float referenceField(vec2 p) {
+                return p.x - 0.12 * sin(3.0 * p.y + uBoundarySeed)
+                           - 0.04 * sin(8.0 * p.y + uBoundarySeed * 0.4);
+            }
+
+            float hash21(vec2 p) {
+                p = fract(p * vec2(234.34, 435.345));
+                p += dot(p, p + 34.23);
+                return fract(p.x * p.y);
+            }
+
+            vec2 hash22(vec2 p) {
+                float n = hash21(p);
+                return vec2(n, hash21(p + n + 19.19));
+            }
+
+            float vnoise(vec2 p) {
+                vec2 i = floor(p);
+                vec2 f = fract(p);
+                vec2 u = f * f * (3.0 - 2.0 * f);
+                float a = hash21(i);
+                float b = hash21(i + vec2(1.0, 0.0));
+                float c = hash21(i + vec2(0.0, 1.0));
+                float d = hash21(i + vec2(1.0, 1.0));
+                return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+            }
+
+            float fbm(vec2 p, float H) {
+                float v = 0.0;
+                float a = 0.5;
+                float g = exp2(-H);
+                mat2 m = mat2(0.8, 0.6, -0.6, 0.8);
+                float maxOct = 6.0 + clamp(log2(max(uViewZoom, 1.0)) * 0.65, 0.0, 2.0);
+                for (int i = 0; i < 8; i++) {
+                    float w = clamp(maxOct - float(i), 0.0, 1.0);
+                    if (w <= 0.001) break;
+                    v += a * w * vnoise(p);
+                    p = m * p * 2.03 + vec2(13.7, 29.3);
+                    a *= g;
+                }
+                return v;
+            }
+
+            vec3 getPalette(float t, int palIdx) {
+                float phase = t + uColorDrift * uTime * 0.06;
+                vec3 a = vec3(0.5, 0.5, 0.5);
+                vec3 b = vec3(0.5, 0.5, 0.5);
+                vec3 c = vec3(1.0, 1.0, 1.0);
+                vec3 d = vec3(0.00, 0.33, 0.67);
+
+                if (palIdx == 0) { d = vec3(0.00, 0.33, 0.67); }
+                else if (palIdx == 1) { a = vec3(0.2, 0.45, 0.55); d = vec3(0.10, 0.45, 0.70); }
+                else if (palIdx == 2) { a = vec3(0.45, 0.35, 0.25); d = vec3(0.05, 0.15, 0.30); }
+                else if (palIdx == 3) { a = vec3(0.25, 0.45, 0.38); d = vec3(0.15, 0.48, 0.32); }
+                else if (palIdx == 4) { a = vec3(0.55, 0.25, 0.35); d = vec3(0.00, 0.15, 0.45); }
+                else if (palIdx == 5) { a = vec3(0.35, 0.42, 0.60); d = vec3(0.12, 0.28, 0.65); }
+                else if (palIdx == 6) { a = vec3(0.38, 0.48, 0.28); d = vec3(0.22, 0.45, 0.10); }
+                else { a = vec3(0.45, 0.30, 0.60); d = vec3(0.28, 0.10, 0.65); }
+
+                return clamp(a + b * cos(6.28318 * (c * phase + d)), 0.0, 1.0);
             }
 
             // ----------------------------------------------------------------
@@ -3425,30 +3489,25 @@
                 return renderRealisticAlveoli(uv, z);
             }
 
+
             void main() {
                 vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
                 float z = uZoomZ;
-
                 vec2 viewUv = uv / max(uViewZoom, 0.01) + uPan * 0.5;
                 vec3 col = vec3(0.03, 0.04, 0.07);
                 if (uPrelude > 0.5) {
                     float progress = z - 180.0;
-                    // One forward camera move: coast → crowd → raised platform →
-                    // centre leader's hair roots. No aerial pullback before tiles.
                     float platformMix = safeSmoothstep(58.0, 78.0, progress);
                     if (platformMix > 0.0) {
-                        vec3 platform = renderPreludePlatform(viewUv, progress);
-                        col = platform;
+                        col = renderPreludePlatform(viewUv, progress);
                     }
                     if (platformMix < 1.0) {
                         float coastZ = 570.0 + min(progress, 76.0) * (140.0 / 76.0);
                         col = mix(renderStage3(viewUv, coastZ), col, platformMix);
                     }
                     if (z < 193.0) {
-                        col = mix(renderStage1(uv, 179.9), col, safeSmoothstep(180.0, 193.0, z));
+                        col = mix(vec3(0.05, 0.03, 0.06), col, safeSmoothstep(180.0, 193.0, z));
                     }
-                } else if (z < 180.0) {
-                    col = renderStage1(uv, z);
                 } else if (z > 550.0) {
                     col = renderStage3(viewUv, z);
                 } else {
@@ -3457,77 +3516,87 @@
                     float scan = sin(gl_FragCoord.y * 1.5) * 0.03 * uBinaryGlitch;
                     col += vec3(scan, -scan * 0.5, 0.0);
                 }
-
                 if (uPrelude < 0.5 && z >= 530.0 && z < 570.0) {
                     col = mix(col, renderStage3(viewUv, 570.0), safeSmoothstep(530.0, 570.0, z));
                 }
-
-                if (z >= 170.0 && z < 180.0) {
-                    float w = safeSmoothstep(170.0, 190.0, z);
-                    col = mix(col, vec3(0.05, 0.03, 0.06), w);
-                }
-
                 gl_FragColor = vec4(col, 1.0);
             }
         `;
 
-        function showWebGLErrorBanner(msg) {
-            console.error(msg);
+        const FRAG_SRC = FRAG_STAGE1_SRC + FRAG_STAGE3_SRC;
+
+        let glLost = false;
+        let progS1 = null;
+        let progS3 = null;
+        let quadBuf = null;
+
+        function showWebGLErrorBanner(title, msg) {
+            console.error(title + ':', msg);
             const fb = document.getElementById('webglFallback');
             if (!fb) return;
+            const h2 = fb.querySelector('h2');
+            if (h2) h2.textContent = title;
             const p = fb.querySelector('p');
             if (p) p.textContent = msg;
             document.documentElement.classList.add('no-webgl');
         }
 
-        glCanvas.addEventListener('webglcontextlost', (e) => {
-            e.preventDefault();
-            showWebGLErrorBanner('WebGL context lost on this device. Tap Retry renderer to reload.');
-        });
-
-        function compileShader(type, src) {
+        function compileShader(type, src, label) {
             const s = gl.createShader(type);
             gl.shaderSource(s, src);
             gl.compileShader(s);
             if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-                showWebGLErrorBanner('Shader compilation error: ' + (gl.getShaderInfoLog(s) || 'unknown'));
+                showWebGLErrorBanner('Shader compilation error', `${label}: ${gl.getShaderInfoLog(s) || 'unknown'}`);
+                return null;
             }
             return s;
         }
 
-        const prog = gl.createProgram();
-        gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VERT_SRC));
-        gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FRAG_SRC));
-        gl.linkProgram(prog);
-        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-            showWebGLErrorBanner('Shader link error: ' + (gl.getProgramInfoLog(prog) || 'unknown'));
+        function buildProgram(fragSrc, label) {
+            const vs = compileShader(gl.VERTEX_SHADER, VERT_SRC, label + ' vertex');
+            const fs = compileShader(gl.FRAGMENT_SHADER, fragSrc, label + ' fragment');
+            if (!vs || !fs) return null;
+            const p = gl.createProgram();
+            gl.attachShader(p, vs);
+            gl.attachShader(p, fs);
+            gl.linkProgram(p);
+            if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+                showWebGLErrorBanner('Shader link error', `${label}: ${gl.getProgramInfoLog(p) || 'unknown'}`);
+                return null;
+            }
+            const names = ['uRes','uZoomZ','uViewZoom','uPan','uTime','uSeed','uPalette','uComplexity','uBulbPower','uHurst','uShoreAnchor','uColorDrift','uBinaryGlitch','uBoundarySeed','uPrelude'];
+            const locs = {};
+            for (const n of names) locs[n] = gl.getUniformLocation(p, n);
+            return { prog: p, aPosLoc: gl.getAttribLocation(p, 'aPos'), uLocs: locs };
         }
-        gl.useProgram(prog);
 
-        const quadBuf = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
-        const aPosLoc = gl.getAttribLocation(prog, 'aPos');
-        gl.enableVertexAttribArray(aPosLoc);
-        gl.vertexAttribPointer(aPosLoc, 2, gl.FLOAT, false, 0, 0);
+        function initWebGLResources() {
+            if (!gl) {
+                showWebGLErrorBanner('WebGL is not available', 'This browser returned no WebGL context.');
+                return;
+            }
+            progS1 = buildProgram(FRAG_STAGE1_SRC, 'Stage I');
+            progS3 = buildProgram(FRAG_STAGE3_SRC, 'Stage III');
+            quadBuf = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+            gl.clearColor(0.02, 0.03, 0.06, 1.0);
+        }
 
-        const uLocs = {
-            uRes: gl.getUniformLocation(prog, 'uRes'),
-            uZoomZ: gl.getUniformLocation(prog, 'uZoomZ'),
-            uViewZoom: gl.getUniformLocation(prog, 'uViewZoom'),
-            uPan: gl.getUniformLocation(prog, 'uPan'),
-            uTime: gl.getUniformLocation(prog, 'uTime'),
-            uSeed: gl.getUniformLocation(prog, 'uSeed'),
-            uPalette: gl.getUniformLocation(prog, 'uPalette'),
-            uComplexity: gl.getUniformLocation(prog, 'uComplexity'),
-            uBulbPower: gl.getUniformLocation(prog, 'uBulbPower'),
-            uHurst: gl.getUniformLocation(prog, 'uHurst'),
-            uShoreAnchor: gl.getUniformLocation(prog, 'uShoreAnchor'),
-            uColorDrift: gl.getUniformLocation(prog, 'uColorDrift'),
-            uBinaryGlitch: gl.getUniformLocation(prog, 'uBinaryGlitch'),
-            uBoundarySeed: gl.getUniformLocation(prog, 'uBoundarySeed'),
-            uPrelude: gl.getUniformLocation(prog, 'uPrelude')
-        };
+        glCanvas.addEventListener('webglcontextlost', (e) => {
+            e.preventDefault();
+            glLost = true;
+            showWebGLErrorBanner('Graphics context lost', 'WebGL context was lost on this device. Waiting to recover — or tap Retry renderer.');
+        });
+        glCanvas.addEventListener('webglcontextrestored', () => {
+            document.documentElement.classList.remove('no-webgl');
+            initWebGLResources();
+            glLost = !(progS1 && progS3);
+        });
+
+        initWebGLResources();
+        const prog = progS1 ? progS1.prog : null;
+        const uLocs = progS1 ? progS1.uLocs : {};
 
         // ============================================================================
         // 4. STAGE II RENDERER: EXACT GAP-FREE EINSTEIN HAT TESSELLATION + 0/1 GAME OF LIFE
@@ -4535,7 +4604,7 @@
         });
 
         function resizeCanvases() {
-            const maxDpr = window.innerWidth < 768 ? 1.5 : 2;
+            const maxDpr = window.innerWidth < 768 ? 1.0 : 2;
             const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
             glCanvas.width = Math.floor(window.innerWidth * dpr);
             glCanvas.height = Math.floor(window.innerHeight * dpr);
@@ -5631,31 +5700,37 @@ audioBtn.addEventListener("click", () => {
             state.panX += (state.targetPanX - state.panX) * camK;
             state.panY += (state.targetPanY - state.panY) * camK;
 
-            gl.useProgram(prog);
-            gl.uniform2f(uLocs.uRes, glCanvas.width, glCanvas.height);
-            gl.uniform1f(uLocs.uZoomZ, sceneZ(state.zoomZ));
-            gl.uniform1f(uLocs.uViewZoom, state.viewZoom);
-            // Phase 8 City Skyline: zoom-out + pan camera transition
-            let phase8PanX = 0.0, phase8PanY = 0.0;
-            if (state.zoomZ >= 505.0 && state.zoomZ <= 602.5) {
-                const p = (state.zoomZ - 505.0) / (602.5 - 505.0);
-                phase8PanX = state.phase8ZoomOut.startPanX + (state.phase8ZoomOut.endPanX - state.phase8ZoomOut.startPanX) * p;
-                phase8PanY = state.phase8ZoomOut.startPanY + (state.phase8ZoomOut.endPanY - state.phase8ZoomOut.startPanY) * p;
+            const activeGL = state.zoomZ < PRELUDE_START ? progS1 : progS3;
+            if (gl && !glLost && activeGL && quadBuf) {
+                const loc = activeGL.uLocs;
+                gl.useProgram(activeGL.prog);
+                gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+                gl.enableVertexAttribArray(activeGL.aPosLoc);
+                gl.vertexAttribPointer(activeGL.aPosLoc, 2, gl.FLOAT, false, 0, 0);
+                gl.uniform2f(loc.uRes, glCanvas.width, glCanvas.height);
+                gl.uniform1f(loc.uZoomZ, sceneZ(state.zoomZ));
+                gl.uniform1f(loc.uViewZoom, state.viewZoom);
+                // Phase 8 City Skyline: zoom-out + pan camera transition
+                let phase8PanX = 0.0, phase8PanY = 0.0;
+                if (state.zoomZ >= 505.0 && state.zoomZ <= 602.5) {
+                    const p = (state.zoomZ - 505.0) / (602.5 - 505.0);
+                    phase8PanX = state.phase8ZoomOut.startPanX + (state.phase8ZoomOut.endPanX - state.phase8ZoomOut.startPanX) * p;
+                    phase8PanY = state.phase8ZoomOut.startPanY + (state.phase8ZoomOut.endPanY - state.phase8ZoomOut.startPanY) * p;
+                }
+                gl.uniform2f(loc.uPan, state.panX + phase8PanX, state.panY + phase8PanY);
+                gl.uniform1f(loc.uTime, REDUCED_MOTION ? 0 : (now - state.startTime) * 0.001);
+                gl.uniform1f(loc.uSeed, (state.seed % 10000) * 0.1);
+                gl.uniform1i(loc.uPalette, state.paletteIdx);
+                gl.uniform1f(loc.uComplexity, state.complexity);
+                gl.uniform1f(loc.uBulbPower, state.bulbPower);
+                gl.uniform1f(loc.uHurst, state.hurstH);
+                gl.uniform2f(loc.uShoreAnchor, state.shoreAnchorX, state.shoreAnchorY);
+                gl.uniform1f(loc.uColorDrift, state.colorDrift ? 1.0 : 0.0);
+                gl.uniform1f(loc.uBinaryGlitch, REDUCED_MOTION ? 0 : state.binaryDiscomfortGlitch);
+                gl.uniform1f(loc.uBoundarySeed, boundarySeed());
+                gl.uniform1f(loc.uPrelude, state.zoomZ >= PRELUDE_START && state.zoomZ < HAT_START ? 1 : 0);
+                gl.drawArrays(gl.TRIANGLES, 0, 6);
             }
-            gl.uniform2f(uLocs.uPan, state.panX + phase8PanX, state.panY + phase8PanY);
-            gl.uniform1f(uLocs.uTime, REDUCED_MOTION ? 0 : (now - state.startTime) * 0.001);
-            gl.uniform1f(uLocs.uSeed, (state.seed % 10000) * 0.1);
-            gl.uniform1i(uLocs.uPalette, state.paletteIdx);
-            gl.uniform1f(uLocs.uComplexity, state.complexity);
-            gl.uniform1f(uLocs.uBulbPower, state.bulbPower);
-            gl.uniform1f(uLocs.uHurst, state.hurstH);
-            gl.uniform2f(uLocs.uShoreAnchor, state.shoreAnchorX, state.shoreAnchorY);
-            gl.uniform1f(uLocs.uColorDrift, state.colorDrift ? 1.0 : 0.0);
-            gl.uniform1f(uLocs.uBinaryGlitch, REDUCED_MOTION ? 0 : state.binaryDiscomfortGlitch);
-            gl.uniform1f(uLocs.uBoundarySeed, boundarySeed());
-            gl.uniform1f(uLocs.uPrelude, state.zoomZ >= PRELUDE_START && state.zoomZ < HAT_START ? 1 : 0);
-
-            gl.drawArrays(gl.TRIANGLES, 0, 6);
 
             const showLegend = (state.zoomZ >= 180 && state.zoomZ < 238) ||
                                (state.zoomZ >= 310 && state.zoomZ < 335) ||
