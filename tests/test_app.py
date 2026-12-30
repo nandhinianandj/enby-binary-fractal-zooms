@@ -30,9 +30,40 @@ async def verify_environment_buttons(page, env_name, target_url, errors):
     print("-"*55)
 
     await page.goto(target_url, timeout=30000)
-    await asyncio.sleep(1.0)
+    await page.wait_for_function("state.appReady === true && morphAudio.preloadComplete === true", timeout=15000)
+    await asyncio.sleep(0.2)
 
-    # 0. Minimal Uncluttered Default Load Check
+    # 0. Minimal Uncluttered Default Load Check & Audio Preload Verification
+    preload_info = await page.evaluate("""() => ({
+        keys: Object.keys(morphAudio.nodes),
+        expected: morphAudio._getActiveTrackKeys(),
+        playDisabled: document.getElementById('minPlayBtn').disabled,
+        zenDisabled: document.getElementById('minZenBtn').disabled,
+        cruiseDisabled: document.getElementById('cruiseBtn').disabled,
+        topZenDisabled: document.getElementById('topZenBtn').disabled,
+        zenCenterDisabled: document.getElementById('zenCenterPlayBtn').disabled,
+        hasRiver: typeof FRAG_SRC === 'string' && FRAG_SRC.includes('riverGate'),
+        loadingKeysPresent: (
+            t('minimal.loading') !== 'minimal.loading' &&
+            t('transport.loading') !== 'transport.loading' &&
+            t('zen.loadingPrompt') !== 'zen.loadingPrompt' &&
+            t('audio.loadingProgress') !== 'audio.loadingProgress'
+        ),
+    })""")
+    if (
+        set(preload_info["expected"]).issubset(set(preload_info["keys"]))
+        and len(preload_info["expected"]) == 6
+        and not preload_info["playDisabled"]
+        and not preload_info["zenDisabled"]
+        and not preload_info["cruiseDisabled"]
+        and not preload_info["topZenDisabled"]
+        and not preload_info["zenCenterDisabled"]
+        and not preload_info["hasRiver"]
+        and preload_info["loadingKeysPresent"]
+    ):
+        print(f"  ✓ [{env_name}] Page/audio preload complete ({len(preload_info['expected'])} tracks), Play unlocked, river overlay removed")
+    else:
+        errors.append(f"[{env_name}] Preload/cleanup check failed: {preload_info}")
     default_state = await page.evaluate("""() => ({
         headerHidden: document.getElementById('topHeaderBar').classList.contains('ui-force-hidden'),
         bottomHidden: document.getElementById('bottomHudContainer').classList.contains('ui-force-hidden'),

@@ -18,12 +18,14 @@
   "zen": {
     "startPrompt": "Start Pure Auto-Zoom",
     "pausePrompt": "Pause Pure Auto-Zoom",
+    "loadingPrompt": "Loading audio…",
     "subtitle": "Pure Zen Cinema Mode // Scroll or Spacebar",
     "exit": "✕ Exit Zen Mode (Esc / Z)"
   },
   "transport": {
     "start": "Start Auto-Zoom",
     "pause": "Pause Auto-Zoom",
+    "loading": "Loading audio…",
     "dirIn": "↓ In",
     "dirOut": "↑ Out",
     "zenBtn": "Zen Mode",
@@ -38,6 +40,8 @@
   "minimal": {
     "play": "Play",
     "pause": "Pause",
+    "loading": "Loading…",
+    "loadingTitle": "Loading page and audio assets…",
     "playTitle": "Play or pause timeline journey (Space)",
     "zoomOut": "Zoom out",
     "zoomOutTitle": "Zoom out of the visual (−)",
@@ -57,7 +61,8 @@
   "audio": {
     "on":    "Audio: On",
     "off":   "Audio: Off",
-    "title": "Sound preference for auto-zoom scoring"
+    "title": "Sound preference for auto-zoom scoring",
+    "loadingProgress": "Loading audio ({loaded}/{total})…"
   },
   "stages": {
     "stage1Title": "Exact Fractals",

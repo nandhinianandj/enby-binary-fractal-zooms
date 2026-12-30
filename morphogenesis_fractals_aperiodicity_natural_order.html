@@ -329,6 +329,44 @@
         }
         .zen-center-btn:hover { transform: scale(1.02); }
         #cruiseBtn:active { transform: translateY(1px); }
+        .min-btn:disabled,
+        .zen-center-btn:disabled,
+        #cruiseBtn:disabled,
+        #topZenBtn:disabled {
+            opacity: 0.55;
+            cursor: wait;
+            transform: none;
+            box-shadow: none;
+        }
+        .min-btn-primary:disabled:hover,
+        .zen-center-btn:disabled:hover,
+        #cruiseBtn:disabled:hover {
+            background: var(--accent-wash);
+            border-color: var(--accent-border);
+            color: var(--text-primary);
+            transform: none;
+        }
+        #minZenBtn:disabled:hover {
+            background: transparent;
+            border-color: transparent;
+            color: var(--text-secondary);
+        }
+        @keyframes morphSpin {
+            to { transform: rotate(360deg); }
+        }
+        .play-loading-spinner {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 2px solid currentColor;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: morphSpin 0.8s linear infinite;
+            flex-shrink: 0;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .play-loading-spinner { animation: none; opacity: 0.7; }
+        }
 
         /* ---------- Layout guarantees (work without the Tailwind CDN) ------- */
         #topHeaderBar {
@@ -673,10 +711,10 @@
     <!-- PURE ZEN MODE OVERLAY (Hidden by default; auto-plays & loops with zero controls) -->
     <div id="zenModeOverlay" class="ui-force-hidden fixed inset-0 z-40 pointer-events-none flex items-center justify-center">
         <div id="zenCenterControlWrap" class="flex flex-col items-center gap-3 transition-opacity duration-500" style="opacity: 0; pointer-events: none;">
-            <button id="zenCenterPlayBtn" type="button" onclick="toggleCruiseFromZen(event)" class="zen-center-btn rounded-full px-7 py-4 flex items-center gap-3 text-white group cursor-pointer">
-                <span id="zenPlayIcon" class="w-9 h-9 rounded-full bg-sky-500/20 border border-sky-400/50 flex items-center justify-center text-sky-200 t-md shadow-[0_0_15px_rgba(56,189,248,0.35)] group-hover:bg-sky-500/25 transition">▶</span>
+            <button id="zenCenterPlayBtn" type="button" disabled aria-busy="true" onclick="toggleCruiseFromZen(event)" class="zen-center-btn rounded-full px-7 py-4 flex items-center gap-3 text-white group cursor-pointer">
+                <span id="zenPlayIcon" class="w-9 h-9 rounded-full bg-sky-500/20 border border-sky-400/50 flex items-center justify-center text-sky-200 t-md shadow-[0_0_15px_rgba(56,189,248,0.35)] group-hover:bg-sky-500/25 transition"><span class="play-loading-spinner" aria-hidden="true"></span></span>
                 <div class="text-left pr-1">
-                    <div id="zenPlayLabel" class="t-sm md:t-md font-bold tracking-wide text-white" data-i18n="zen.startPrompt">Start Pure Auto-Zoom</div>
+                    <div id="zenPlayLabel" class="t-sm md:t-md font-bold tracking-wide text-white" data-i18n="zen.loadingPrompt">Loading audio…</div>
                     <div class="t-xs mono text-sky-300/90 uppercase tracking-widest" data-i18n="zen.subtitle">Pure Zen Cinema Mode // Scroll or Spacebar</div>
                 </div>
             </button>
@@ -701,9 +739,9 @@
 
     <!-- Minimal Default Control Bar (Only Play/Pause, Zoom In/Out, Pan, Zen Mode + quiet Controls toggle) -->
     <nav id="minimalControlsBar" class="glass-panel" aria-label="Playback and navigation controls">
-        <button id="minPlayBtn" type="button" onclick="toggleCruise()" title="Play or pause auto-zoom (Space)" data-i18n-title="minimal.playTitle" aria-pressed="false" class="min-btn min-btn-primary">
-            <span id="minPlayIcon" aria-hidden="true">▶</span>
-            <span id="minPlayLabel" data-i18n="minimal.play">Play</span>
+        <button id="minPlayBtn" type="button" disabled aria-busy="true" onclick="toggleCruise()" title="Loading page and audio assets…" data-i18n-title="minimal.loadingTitle" aria-pressed="false" class="min-btn min-btn-primary">
+            <span id="minPlayIcon" aria-hidden="true"><span class="play-loading-spinner"></span></span>
+            <span id="minPlayLabel" data-i18n="minimal.loading">Loading…</span>
         </button>
 
         <span class="min-divider" aria-hidden="true"></span>
@@ -730,7 +768,7 @@
 
         <span class="min-divider" aria-hidden="true"></span>
 
-        <button id="minZenBtn" type="button" onclick="toggleZenMode(true)" title="Pure Zen Mode — no controls, plays &amp; loops automatically (Z / Esc)" data-i18n-title="minimal.zenTitle" class="min-btn">
+        <button id="minZenBtn" type="button" disabled aria-busy="true" onclick="toggleZenMode(true)" title="Loading page and audio assets…" data-i18n-title="minimal.loadingTitle" class="min-btn">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
             </svg>
@@ -836,9 +874,9 @@
 
             <!-- Prominent Start / Pause Auto-Zoom Button + Speed Presets -->
             <div class="flex items-center gap-1 bg-black/30 border border-white/10 rounded-xl p-1">
-                <button id="cruiseBtn" type="button" onclick="toggleCruise()" class="px-3 py-2 rounded-lg t-xs font-semibold flex items-center gap-2 cursor-pointer">
-                    <span id="cruiseIcon" class="text-sky-200">▶</span>
-                    <span id="cruiseLabel" data-i18n="transport.start">Start Auto-Zoom</span>
+                <button id="cruiseBtn" type="button" disabled aria-busy="true" onclick="toggleCruise()" class="px-3 py-2 rounded-lg t-xs font-semibold flex items-center gap-2 cursor-pointer">
+                    <span id="cruiseIcon" class="text-sky-200"><span class="play-loading-spinner" aria-hidden="true"></span></span>
+                    <span id="cruiseLabel" data-i18n="transport.loading">Loading audio…</span>
                 </button>
                 <div class="flex items-center gap-1 px-1">
                     <button type="button" onclick="setCruiseSpeed(0.5)" id="spd05" class="speed-pill px-2 py-1 rounded t-2xs mono text-slate-400 hover:text-white transition cursor-pointer">0.5x</button>
@@ -853,7 +891,7 @@
 
             <!-- Action Buttons -->
             <div class="flex items-center gap-1">
-                <button id="topZenBtn" type="button" onclick="toggleZenMode(true)" title="Pure Zen Mode: Hide All Controls Except Center Auto-Zoom (Shortcut: Z)" class="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 t-xs font-medium transition cursor-pointer">
+                <button id="topZenBtn" type="button" disabled aria-busy="true" onclick="toggleZenMode(true)" title="Loading page and audio assets…" data-i18n-title="minimal.loadingTitle" class="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 t-xs font-medium transition cursor-pointer">
                     <span>Zen Mode</span>
                 </button>
 
@@ -1044,12 +1082,14 @@
         "zen": {
                 "startPrompt": "Start Pure Auto-Zoom",
                 "pausePrompt": "Pause Pure Auto-Zoom",
+                "loadingPrompt": "Loading audio\u2026",
                 "subtitle": "Pure Zen Cinema Mode // Scroll or Spacebar",
                 "exit": "\u2715 Exit Zen Mode (Esc / Z)"
         },
         "transport": {
                 "start": "Start Auto-Zoom",
                 "pause": "Pause Auto-Zoom",
+                "loading": "Loading audio\u2026",
                 "dirIn": "\u2193 In",
                 "dirOut": "\u2191 Out",
                 "zenBtn": "Zen Mode",
@@ -1064,6 +1104,8 @@
         "minimal": {
                 "play": "Play",
                 "pause": "Pause",
+                "loading": "Loading\u2026",
+                "loadingTitle": "Loading page and audio assets\u2026",
                 "playTitle": "Play or pause timeline journey (Space)",
                 "zoomOut": "Zoom out",
                 "zoomOutTitle": "Zoom out of the visual (\u2212)",
@@ -1083,7 +1125,8 @@
         "audio": {
                 "on": "Audio: On",
                 "off": "Audio: Off",
-                "title": "Sound preference for auto-zoom scoring"
+                "title": "Sound preference for auto-zoom scoring",
+                "loadingProgress": "Loading audio ({loaded}/{total})\u2026"
         },
         "stages": {
                 "stage1Title": "Exact Fractals",
@@ -1376,6 +1419,9 @@
             targetPanX: 0.0,
             targetPanY: 0.0,
             autoCruise: false,
+            appReady: false,
+            audioLoadedCount: 0,
+            audioTotalCount: 0,
             cruiseSpeed: 1.0,
             cruiseDir: 1,
             complexity: 1.0,
@@ -2193,29 +2239,6 @@
                 vec3 col2D = mix(bgCol, fillCol, insideMask);
                 col2D += mix(basePal, vec3(0.92, 0.98, 1.0), 0.65) * edgeMask * 0.95;
                 col2D += vec3(0.35, 0.92, 1.0) * clamp(carveGlow, 0.0, 1.2) * 0.75;
-
-                // River / branching-vein overlay (Phase 1): scale-aware SDF width stays crisp under zoom
-                {
-                    float riverGate = 1.0 - smoothstep(26.0, 34.0, z);
-                    if (riverGate > 0.001) {
-                        vec2 rp = p2 * 1.35 + vec2(0.05, -0.10);
-                        float rw = max(1.8 * px, 0.013 / max(uViewZoom, 1.0));
-                        float riverAA = max(1.5 * px, 0.0005 * scale2D);
-                        float river = 0.0;
-                        for (int k = 0; k < 5; k++) {
-                            float kf = float(k);
-                            rp = abs(rp) - vec2(0.30 - kf * 0.028, 0.20 - kf * 0.016);
-                            float ca = cos(0.32 + kf * 0.07); float sa = sin(0.32 + kf * 0.07);
-                            rp = vec2(rp.x * ca - rp.y * sa, rp.x * sa + rp.y * ca);
-                            float seg = abs(rp.y) - rw;
-                            river += smoothstep(riverAA, 0.0, seg) * exp(-kf * 0.32);
-                            rw *= 0.72;
-                        }
-                        float riverMask = clamp(river * riverGate, 0.0, 1.0);
-                        vec3 riverCol = mix(vec3(0.10, 0.30, 0.55), vec3(0.40, 0.85, 0.95), 0.5);
-                        col2D += riverCol * riverMask * 0.50;
-                    }
-                }
 
                 if (z < 28.0) return col2D;                
 
@@ -3856,11 +3879,56 @@
             const btn = document.getElementById('cruiseBtn');
             const icon = document.getElementById('cruiseIcon');
             const lbl = document.getElementById('cruiseLabel');
+            const zenBtn = document.getElementById('zenCenterPlayBtn');
             const zenIcon = document.getElementById('zenPlayIcon');
             const zenLbl = document.getElementById('zenPlayLabel');
             const minBtn = document.getElementById('minPlayBtn');
             const minIcon = document.getElementById('minPlayIcon');
             const minLbl = document.getElementById('minPlayLabel');
+            const minZenBtn = document.getElementById('minZenBtn');
+            const topZenBtn = document.getElementById('topZenBtn');
+
+            const isReady = !!state.appReady;
+            const playButtons = [btn, zenBtn, minBtn, minZenBtn, topZenBtn];
+            for (let i = 0; i < playButtons.length; i++) {
+                const el = playButtons[i];
+                if (!el) continue;
+                el.disabled = !isReady;
+                el.setAttribute('aria-busy', String(!isReady));
+            }
+
+            if (!isReady) {
+                const progressTitle = state.audioTotalCount > 0
+                    ? t('audio.loadingProgress', 'Loading audio ({loaded}/{total})…')
+                        .replace('{loaded}', state.audioLoadedCount)
+                        .replace('{total}', state.audioTotalCount)
+                    : t('minimal.loadingTitle', 'Loading page and audio assets…');
+                const spinnerHtml = '<span class="play-loading-spinner" aria-hidden="true"></span>';
+                if (icon) icon.innerHTML = spinnerHtml;
+                if (lbl) lbl.textContent = t('transport.loading', 'Loading audio…');
+                if (btn) {
+                    btn.classList.remove('ring-2', 'ring-sky-400/50');
+                    btn.title = progressTitle;
+                }
+                if (zenIcon) zenIcon.innerHTML = spinnerHtml;
+                if (zenLbl) zenLbl.textContent = t('zen.loadingPrompt', 'Loading audio…');
+                if (zenBtn) zenBtn.title = progressTitle;
+                if (minIcon) minIcon.innerHTML = spinnerHtml;
+                if (minLbl) minLbl.textContent = t('minimal.loading', 'Loading…');
+                if (minBtn) {
+                    minBtn.setAttribute('aria-pressed', 'false');
+                    minBtn.title = progressTitle;
+                }
+                if (minZenBtn) minZenBtn.title = progressTitle;
+                if (topZenBtn) topZenBtn.title = progressTitle;
+                return;
+            }
+
+            if (btn) btn.title = t('minimal.playTitle', 'Play or pause timeline journey (Space)');
+            if (zenBtn) zenBtn.title = t('minimal.playTitle', 'Play or pause timeline journey (Space)');
+            if (minBtn) minBtn.title = t('minimal.playTitle', 'Play or pause timeline journey (Space)');
+            if (minZenBtn) minZenBtn.title = t('minimal.zenTitle', 'Pure Zen Mode — no controls, plays & loops automatically (Z / Esc)');
+            if (topZenBtn) topZenBtn.title = t('minimal.zenTitle', 'Pure Zen Mode — no controls, plays & loops automatically (Z / Esc)');
 
             if (state.autoCruise) {
                 if (icon) icon.textContent = '⏸';
@@ -4032,7 +4100,9 @@
         }
 
         function toggleZenMode(forceState) {
-            state.zenMode = typeof forceState === 'boolean' ? forceState : !state.zenMode;
+            const nextState = typeof forceState === 'boolean' ? forceState : !state.zenMode;
+            if (nextState && !state.appReady) return;
+            state.zenMode = nextState;
             if (state.zenFadeTimer) clearTimeout(state.zenFadeTimer);
 
             if (state.zenMode) {
@@ -4087,6 +4157,7 @@
         }
 
         function toggleCruise() {
+            if (!state.autoCruise && !state.appReady) return;
             state.autoCruise = !state.autoCruise;
             if (state.autoCruise && state.zoomZ >= TOTAL_Z - 1.0 && state.cruiseDir > 0) {
                 state.zoomZ = 0.0;
@@ -4105,7 +4176,7 @@
 
         function setCruiseSpeed(spd) {
             state.cruiseSpeed = parseFloat(spd);
-            // The Stage I score is Bach's Cello Suite No. 1 Prelude; each speed has its own loop length.
+            // The Stage I score uses Bach's Toccata & Fugue in D minor (BWV 565); each speed has its own variant.
             if (typeof morphAudio !== 'undefined') morphAudio.setSpeedPreset(state.cruiseSpeed);
             const map = { 0.5: 'spd05', 1.0: 'spd10', 2.0: 'spd20', 4.0: 'spd40' };
             Object.entries(map).forEach(([k, id]) => {
@@ -4461,8 +4532,7 @@ const PHASE_AUDIO_CONFIG = {
   manualIdleSec: 2.0,   // seconds of scroll/pan inactivity before audio fades out
   tracks: {
     // "toccataFugue" is a virtual key: it resolves to toccataFugue05/10/20/40 by zoom
-    // speed, each rendered as a bar-aligned seamless organ loop of the Prelude
-    // from Bach's Cello Suite No. 1 (BWV 1007).
+    // speed (Toccata & Fugue in D minor, BWV 565 organ recordings, leading silence trimmed).
     toccataFugue05: "/sounds/outputs/toccata_fugue_bwv565_slow_144.0s.ogg",
     toccataFugue10: "/sounds/outputs/toccata_fugue_bwv565_1x_109.7s.ogg",
     toccataFugue20: "/sounds/outputs/toccata_fugue_bwv565_2x_54.9s.ogg",
@@ -4479,21 +4549,133 @@ class MorphAudioEngine {
     this.cues        = cues;
     this.ctx         = null;
     this.masterGain  = null;
-    this.nodes       = {};   // { key: { audioEl, source, gain } }
+    this.nodes       = {};   // { key: { audioEl, source, gain, blobUrl } }
     this.activeTrack = null;
     this.playing     = false;
     this.wanted      = true;
     this._idleTimer  = null;
+    this._pauseTimer = null;
     this._lastPhaseId = null;
-    this.speedKey    = "10";   // 0.5x / 1x / 2x / 4x → toccataFugue05 / 10 / 20 / 40 (prefixes of the same recording)
+    this.speedKey    = "10";   // 0.5x / 1x / 2x / 4x → toccataFugue05 / 10 / 20 / 40
+    this.preloadComplete = false;
+    this._preloadPromise = null;
   }
 
-  // ── Resolve virtual track names (speed-dependent Bach Prelude variants) ────
+  // ── Collect track keys actively referenced by PHASE_AUDIO_CUES ──────────────
+  _getActiveTrackKeys() {
+    const keys = new Set();
+    for (const cue of Object.values(this.cues)) {
+      if (!cue || !cue.track) continue;
+      if (cue.track === "toccataFugue") {
+        ["05", "10", "20", "40"].forEach(k => {
+          const fullKey = "toccataFugue" + k;
+          if (this.config.tracks[fullKey]) keys.add(fullKey);
+        });
+      } else if (this.config.tracks[cue.track]) {
+        keys.add(cue.track);
+      }
+    }
+    return Array.from(keys);
+  }
+
+  // ── Create an HTMLAudioElement node without requiring an AudioContext ───────
+  _ensureNode(key) {
+    if (this.nodes[key]) return this.nodes[key];
+    const url = this.config.tracks[key];
+    if (!url) return null;
+    const audioEl = new Audio();
+    audioEl.loop = true;
+    audioEl.preload = "auto";
+    audioEl.crossOrigin = "anonymous";
+    audioEl.src = url;
+    const node = { audioEl, source: null, gain: null, blobUrl: null };
+    this.nodes[key] = node;
+    if (this.ctx && this.masterGain) {
+      this._connectNode(node);
+    }
+    return node;
+  }
+
+  _connectNode(node) {
+    if (!node || node.source || !this.ctx || !this.masterGain) return;
+    const source = this.ctx.createMediaElementSource(node.audioEl);
+    const gain   = this.ctx.createGain();
+    gain.gain.value = 0;
+    source.connect(gain);
+    gain.connect(this.masterGain);
+    node.source = source;
+    node.gain   = gain;
+  }
+
+  // ── Eagerly download all referenced audio tracks during initial page load ───
+  preloadAll(onProgress) {
+    if (this._preloadPromise) return this._preloadPromise;
+    const keys = this._getActiveTrackKeys();
+    const total = keys.length;
+    let loaded = 0;
+    if (typeof onProgress === "function") onProgress(loaded, total);
+
+    const loadOne = async (key) => {
+      const url = this.config.tracks[key];
+      const audioEl = new Audio();
+      audioEl.loop = true;
+      audioEl.preload = "auto";
+      let blobUrl = null;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        blobUrl = URL.createObjectURL(blob);
+        audioEl.src = blobUrl;
+      } catch (err) {
+        console.warn(`[MorphAudio] Failed to preload ${key}, falling back to streaming:`, err);
+        audioEl.crossOrigin = "anonymous";
+        audioEl.src = url;
+      }
+      if (this.nodes[key] && this.nodes[key].source) {
+        if (blobUrl) URL.revokeObjectURL(blobUrl);
+      } else {
+        this.nodes[key] = { audioEl, source: null, gain: null, blobUrl };
+        if (this.ctx && this.masterGain) this._connectNode(this.nodes[key]);
+      }
+
+      // Wait briefly for the browser to parse media headers / ready state
+      if (audioEl.readyState < 2) {
+        await new Promise((resolve) => {
+          let done = false;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            audioEl.removeEventListener("canplay", finish);
+            audioEl.removeEventListener("loadeddata", finish);
+            audioEl.removeEventListener("error", finish);
+            resolve();
+          };
+          const timer = setTimeout(finish, 1500);
+          audioEl.addEventListener("canplay", finish, { once: true });
+          audioEl.addEventListener("loadeddata", finish, { once: true });
+          audioEl.addEventListener("error", finish, { once: true });
+          audioEl.load();
+        });
+      }
+
+      loaded += 1;
+      if (typeof onProgress === "function") onProgress(loaded, total);
+    };
+
+    this._preloadPromise = Promise.all(keys.map(loadOne)).then(() => {
+      this.preloadComplete = true;
+    });
+    return this._preloadPromise;
+  }
+
+  // ── Resolve virtual track names (speed-dependent BWV 565 variants) ──────────
   _resolveTrack(name) {
     return name === "toccataFugue" ? "toccataFugue" + this.speedKey : name;
   }
 
-  // ── Zoom speed picks which Bach Prelude loop length plays ───────────────────
+  // ── Zoom speed picks which BWV 565 variant plays ────────────────────────────
   setSpeedPreset(speed) {
     const key = speed <= 0.5 ? "05" : speed <= 1.0 ? "10" : speed <= 2.0 ? "20" : "40";
     if (key === this.speedKey) return;
@@ -4501,39 +4683,33 @@ class MorphAudioEngine {
     if (!this.playing) return;
     if (!this.activeTrack || !this.activeTrack.startsWith("toccataFugue")) return;
 
-    // All loops are bar-aligned, so keep the same absolute musical position
-    // when swapping lengths (modulo the new duration).
     const outgoing = this.nodes[this.activeTrack];
-    const incoming = this.nodes[this._resolveTrack("toccataFugue")];
+    const incoming = this._ensureNode(this._resolveTrack("toccataFugue"));
     if (outgoing && incoming) {
       const dur = incoming.audioEl.duration;
       const pos = outgoing.audioEl.currentTime || 0;
       incoming.audioEl.currentTime = Number.isFinite(dur) && dur > 0 ? pos % dur : 0;
+      incoming.audioEl.play().catch(() => {});
     }
     this.updatePhase(this._lastPhaseId, true, false, false);
   }
 
   // ── Lazy AudioContext init (must happen inside a user-gesture handler) ──────
   _init() {
-    if (this.ctx) return;
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    this.ctx = new AudioCtx();
-    this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = 0;
-    this.masterGain.connect(this.ctx.destination);
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioCtx();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = 0;
+      this.masterGain.connect(this.ctx.destination);
+    }
 
-    // HTMLAudioElement + MediaElementSource → large WAVs stream, not buffered
-    for (const [key, url] of Object.entries(this.config.tracks)) {
-      const audioEl = new Audio(url);
-      audioEl.loop        = true;
-      audioEl.crossOrigin = "anonymous";
-      audioEl.preload     = "auto";
-      const source = this.ctx.createMediaElementSource(audioEl);
-      const gain   = this.ctx.createGain();
-      gain.gain.value = 0;
-      source.connect(gain);
-      gain.connect(this.masterGain);
-      this.nodes[key] = { audioEl, source, gain };
+    // Wire all preloaded audio elements into the Web Audio graph
+    for (const node of Object.values(this.nodes)) {
+      this._connectNode(node);
+    }
+    for (const key of this._getActiveTrackKeys()) {
+      this._ensureNode(key);
     }
   }
 
@@ -4544,20 +4720,23 @@ class MorphAudioEngine {
     return this.wanted;
   }
 
-  // ── Called by autoCruise start / wheel / drag: start audio if wanted ───────
-  async notifyActivity(phaseId, keepAlive = false) {
+  // ── Called by autoCruise start / wheel / drag: start audio immediately ──────
+  notifyActivity(phaseId, keepAlive = false) {
     if (!this.wanted) return;
     this._init();
-    if (this.ctx.state === "suspended") await this.ctx.resume();
+    this._clearPauseTimer();
+    if (this.ctx.state === "suspended") {
+      this.ctx.resume().catch(() => {});
+    }
 
     if (!this.playing) {
-      Object.values(this.nodes).forEach(({ audioEl }) => audioEl.play().catch(() => {}));
       this.playing = true;
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
       this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
-      this.masterGain.gain.linearRampToValueAtTime(this.config.masterVolume, now + 1.0);
-      this.updatePhase(phaseId, true, false);
+      // Short 50ms anti-click ramp so music kicks in immediately on Play
+      this.masterGain.gain.linearRampToValueAtTime(this.config.masterVolume, now + 0.05);
+      this.updatePhase(phaseId, true, false, true, true);
     }
 
     if (keepAlive) { this._clearIdleTimer(); }
@@ -4569,8 +4748,9 @@ class MorphAudioEngine {
   seekToPhase(phaseId) {
     const cue = this.cues[phaseId] || this.cues[1];
     const targetTrack = this._resolveTrack(cue.track);
-    if (cue.cuePoint !== null && this.nodes[targetTrack]) {
-      this.nodes[targetTrack].audioEl.currentTime = cue.cuePoint;
+    const node = this._ensureNode(targetTrack);
+    if (cue.cuePoint !== null && node) {
+      node.audioEl.currentTime = cue.cuePoint;
     }
     if (this.playing) this.updatePhase(phaseId, true, true);
   }
@@ -4580,7 +4760,8 @@ class MorphAudioEngine {
 
   // ── Called every frame from updateHUDReadouts ─────────────────────────────
   //    isJump=true means the user clicked a phase button (cuePoint seek applies)
-  updatePhase(phaseId, force = false, isJump = false, seekCue = true) {
+  //    immediate=true snaps gains directly (used on initial Play start)
+  updatePhase(phaseId, force = false, isJump = false, seekCue = true, immediate = false) {
     if (!this.playing || !this.ctx) return;
 
     const cue = this.cues[phaseId] || this.cues[1];
@@ -4590,22 +4771,30 @@ class MorphAudioEngine {
     // Skip if nothing changed
     if (!isTrackChange && phaseId === this._lastPhaseId && !force) return;
 
+    const incoming = this._ensureNode(targetTrack);
     const now  = this.ctx.currentTime;
     const fade = this.config.crossfadeSec;
 
     // Seek the incoming track when:
     //  • it's a different track (always seek so we start at a musical moment)
     //  • OR it's the same track but the user jumped (not sequential scrolling)
-    if (seekCue && cue.cuePoint !== null && (isTrackChange || isJump)) {
-      const incoming = this.nodes[targetTrack];
-      if (incoming) incoming.audioEl.currentTime = cue.cuePoint;
+    if (seekCue && cue.cuePoint !== null && (isTrackChange || isJump) && incoming) {
+      try { incoming.audioEl.currentTime = cue.cuePoint; } catch (_) {}
+    }
+    if (incoming) {
+      incoming.audioEl.play().catch(() => {});
     }
 
-    // Crossfade gains
+    // Apply gains: instant snap on initial start, smooth crossfade on phase transitions
     for (const [key, { gain }] of Object.entries(this.nodes)) {
+      if (!gain) continue;
       gain.gain.cancelScheduledValues(now);
-      gain.gain.setValueAtTime(gain.gain.value, now);
-      gain.gain.linearRampToValueAtTime(key === targetTrack ? 1.0 : 0.0, now + fade);
+      if (immediate) {
+        gain.gain.setValueAtTime(key === targetTrack ? 1.0 : 0.0, now);
+      } else {
+        gain.gain.setValueAtTime(gain.gain.value, now);
+        gain.gain.linearRampToValueAtTime(key === targetTrack ? 1.0 : 0.0, now + fade);
+      }
     }
 
     this.activeTrack  = targetTrack;
@@ -4622,6 +4811,17 @@ class MorphAudioEngine {
     this.playing      = false;
     this.activeTrack  = null;
     this._lastPhaseId = null;
+    this._clearPauseTimer();
+    this._pauseTimer = setTimeout(() => {
+      if (this.playing) return;
+      for (const { audioEl } of Object.values(this.nodes)) {
+        try { audioEl.pause(); } catch (_) {}
+      }
+    }, 850);
+  }
+
+  _clearPauseTimer() {
+    if (this._pauseTimer) { clearTimeout(this._pauseTimer); this._pauseTimer = null; }
   }
 
   _resetIdleTimer() {
@@ -4774,7 +4974,20 @@ audioBtn.addEventListener("click", () => {
         const initialSeed = ((Date.now() & 0xffffffff) ^ 0x5F3759DF) >>> 0;
         applySeedGenome(initialSeed);
         updateHUDReadouts();
+        syncCruiseUI();
         initI18n();
+        const pageLoadedPromise = document.readyState === 'complete'
+            ? Promise.resolve()
+            : new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
+        const audioPreloadPromise = morphAudio.preloadAll((loaded, total) => {
+            state.audioLoadedCount = loaded;
+            state.audioTotalCount = total;
+            syncCruiseUI();
+        });
+        Promise.all([pageLoadedPromise, audioPreloadPromise]).then(() => {
+            state.appReady = true;
+            syncCruiseUI();
+        });
         requestAnimationFrame(renderLoop);
         // Safety net: never leave the skeleton covering content if the first
         // frame is delayed or the GPU context is lost.
