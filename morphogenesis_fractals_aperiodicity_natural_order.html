@@ -1938,6 +1938,15 @@
 
             #define PI 3.14159265359
 
+            // Branchless GLSL ES 1.00 safe smoothstep: avoids undefined behavior on mobile
+            // GPUs when edge0 >= edge1, and guards against zero-width division/NaN.
+            float safeSmoothstep(float a, float b, float x) {
+                float d = b - a;
+                float t = clamp(abs(d) > 1e-7 ? (x - a) / d : step(a, x), 0.0, 1.0);
+                return t * t * (3.0 - 2.0 * t);
+            }
+
+
             // Paired with boundaryField() in JS. Coordinates are screen-centred UV.
             float referenceField(vec2 p) {
                 return p.x - 0.12 * sin(3.0 * p.y + uBoundarySeed)
@@ -2054,10 +2063,10 @@
                     p.x -= 2.0;
 
                     float dNext = length(vec2(max(abs(p.x) - 1.0, 0.0), p.y)) * sign(p.y) / scale;
-                    dCurr = mix(dCurr, dNext, smoothstep(0.0, 0.85, stepWeight));
+                    dCurr = mix(dCurr, dNext, safeSmoothstep(0.0, 0.85, stepWeight));
 
                     float pulse = sin(stepWeight * PI);
-                    growGlow += smoothstep(0.045 / scale, 0.0, abs(dNext)) * pulse;
+                    growGlow += safeSmoothstep(0.045 / scale, 0.0, abs(dNext)) * pulse;
                     trap = min(trap, length(p) * 0.55 + fi * 0.14);
                 }
 
@@ -2094,11 +2103,11 @@
 
                     // Carve out the inverted hole progressively as stepWeight goes 0 -> 1
                     float carvedD = max(dGasket, -dInvertedHole);
-                    dGasket = mix(dGasket, carvedD, smoothstep(0.0, 0.85, stepWeight));
+                    dGasket = mix(dGasket, carvedD, safeSmoothstep(0.0, 0.85, stepWeight));
 
                     // Highlight the newly carving triangle boundary during the fractional transition
                     float activeStepPulse = sin(stepWeight * PI);
-                    holeCarveGlow += smoothstep(0.035 / scale, 0.0, abs(dInvertedHole)) * activeStepPulse;
+                    holeCarveGlow += safeSmoothstep(0.035 / scale, 0.0, abs(dInvertedHole)) * activeStepPulse;
 
                     // Fold q into the nearest of the 3 corner sub-triangles for the next recursion step
                     vec2 bestV = vTop;
@@ -2161,8 +2170,8 @@
                     trap = min(trap, abs(z.y) + 0.35 * r);
                     float theta = acos(clamp(z.z / max(r, 1e-5), -1.0, 1.0));
                     float phi = atan(z.y, z.x);
-                    dr = pow(r, pwr - 1.0) * pwr * dr + 1.0;
-                    float zr = pow(r, pwr);
+                    dr = pow(max(r, 1e-6), pwr - 1.0) * pwr * dr + 1.0;
+                    float zr = pow(max(r, 1e-6), pwr);
                     theta *= pwr;
                     phi *= pwr;
                     z = zr * vec3(sin(theta) * cos(phi), sin(phi) * sin(theta), cos(theta));
@@ -2172,20 +2181,25 @@
             }
 
             float mapStage1(vec3 p, float z, out float matTrap) {
-                float tPyr, tMenger, tBulb;
-                float wMenger = smoothstep(70.0, 95.0, z);
-                float wBulb   = smoothstep(110.0, 138.0, z);
-                float wPlane  = smoothstep(152.0, 178.0, z);
+                float tPyr;
+                float wMenger = safeSmoothstep(70.0, 95.0, z);
+                float wBulb   = safeSmoothstep(110.0, 138.0, z);
+                float wPlane  = safeSmoothstep(152.0, 178.0, z);
 
-                float d1 = deSierpinskiPyramid(p, tPyr);
-                float d2 = deMengerSponge(p, tMenger);
-                float d3 = deMandelbulb(p, tBulb);
-
-                float d = mix(d1, d2, wMenger);
-                float t = mix(tPyr, tMenger, wMenger);
-
-                d = mix(d, d3, wBulb);
-                t = mix(t, tBulb, wBulb);
+                float d = deSierpinskiPyramid(p, tPyr);
+                float t = tPyr;
+                if (wMenger > 0.001) {
+                    float tMenger;
+                    float d2 = deMengerSponge(p, tMenger);
+                    d = mix(d, d2, wMenger);
+                    t = mix(t, tMenger, wMenger);
+                }
+                if (wBulb > 0.001) {
+                    float tBulb;
+                    float d3 = deMandelbulb(p, tBulb);
+                    d = mix(d, d3, wBulb);
+                    t = mix(t, tBulb, wBulb);
+                }
 
                 float planeD = p.y + 0.35;
                 matTrap = mix(t, fract(length(p.xz * 4.0)), wPlane);
@@ -2211,9 +2225,9 @@
                 float baseSier  = clamp((z - 12.0) * 0.52 * uComplexity, 0.0, 8.0);
                 float extraZoomIter = baseSier > 0.5 ? log2(max(uViewZoom, 1.0)) * 1.4 : 0.0;
                 float sierIter  = clamp(baseSier + extraZoomIter, 0.0, 14.0);
-                float morphToSierp = smoothstep(11.5, 16.5, z);
+                float morphToSierp = safeSmoothstep(11.5, 16.5, z);
 
-                float zoomInProgress = smoothstep(18.0, 35.0, z);
+                float zoomInProgress = safeSmoothstep(18.0, 35.0, z);
                 float scale2D = mix(2.75, 0.42, zoomInProgress) / max(uViewZoom, 0.01);
                 float px = scale2D / max(min(uRes.x, uRes.y), 1.0);
 
@@ -2232,8 +2246,8 @@
                 float carveGlow = mix(glowK, glowS, morphToSierp);
 
                 // Screen-pixel-accurate SDF anti-aliasing so edges stay razor-sharp at any zoom level
-                float insideMask = smoothstep(1.25 * px, -1.25 * px, d2);
-                float edgeMask   = smoothstep(2.2 * px, 0.0, abs(d2));
+                float insideMask = safeSmoothstep(1.25 * px, -1.25 * px, d2);
+                float edgeMask   = safeSmoothstep(2.2 * px, 0.0, abs(d2));
                 float outerGlow  = exp(-14.0 * max(d2, 0.0) / max(scale2D, 1e-5));
 
                 vec3 basePal = getPalette(trap2D * 0.28 + 0.12, uPalette);
@@ -2252,10 +2266,10 @@
 
 
 
-                float blend3D = smoothstep(30.0, 38.0, z);
-                float wPlane = smoothstep(152.0, 178.0, z);
+                float blend3D = safeSmoothstep(30.0, 38.0, z);
+                float wPlane = safeSmoothstep(152.0, 178.0, z);
 
-                float camDist = mix(2.65, 1.25, smoothstep(35.0, 155.0, z));
+                float camDist = mix(2.65, 1.25, safeSmoothstep(35.0, 155.0, z));
                 camDist = mix(camDist, 0.45, wPlane);
                 float yaw = 0.45 + z * 0.012;
                 float pitch = mix(0.32, 1.25, wPlane);
@@ -2306,7 +2320,7 @@
                     if (wPlane > 0.01) {
                         vec2 g = pos.xz * 12.0;
                         float seamW = clamp(pxAng * t * 18.0, 0.004, 0.06);
-                        float seam = smoothstep(seamW, 0.0, abs(fract(g.x + g.y * 0.577) - 0.5));
+                        float seam = safeSmoothstep(seamW, 0.0, abs(fract(g.x + g.y * 0.577) - 0.5));
                         base = mix(base, vec3(0.95, 0.45, 0.25), seam * wPlane * 0.85);
                     }
                     col3D = base * (0.20 + 0.80 * dif) * ao
@@ -2348,9 +2362,9 @@
                 // Paired footprints trailing behind the standing figure
                 vec2 fp1 = (p - vec2( 0.04, -0.30)) / vec2(0.045, 0.075);
                 vec2 fp2 = (p - vec2(-0.03, -0.44)) / vec2(0.045, 0.075);
-                float footprints = max(smoothstep(0.15, -0.35, length(fp1) - 1.0),
-                                       smoothstep(0.15, -0.35, length(fp2) - 1.0));
-                shadowOut = max(smoothstep(0.06, -0.12, dShadow) * 0.45, footprints * 0.28);
+                float footprints = max(safeSmoothstep(0.15, -0.35, length(fp1) - 1.0),
+                                       safeSmoothstep(0.15, -0.35, length(fp2) - 1.0));
+                shadowOut = max(safeSmoothstep(0.06, -0.12, dShadow) * 0.45, footprints * 0.28);
 
                 float yaw = mix((rnd.x - 0.5) * 1.4, 0.0, isHero);
                 float c = cos(yaw), s = sin(yaw);
@@ -2384,21 +2398,21 @@
                 if (dShoulders < aa) {
                     float shZ = sqrt(clamp(1.0 - dot(shP, shP), 0.0, 1.0));
                     float collarW = max(2.0 * crowdPx, 0.014);
-                    float collar = smoothstep(collarW, 0.0, abs(length(p) - headRad * 1.18));
+                    float collar = safeSmoothstep(collarW, 0.0, abs(length(p) - headRad * 1.18));
                     col = jacketCol * (0.45 + 0.55 * shZ) + vec3(0.18) * collar;
-                    alpha = smoothstep(aa, -aa, dShoulders);
+                    alpha = safeSmoothstep(aa, -aa, dShoulders);
                 }
 
                 if (dTorso < aa) {
                     float tz = sqrt(clamp(1.0 - dot(torP, torP), 0.0, 1.0));
                     // The body drops away as the camera locks onto the hero crown (detailLOD → 1)
-                    float torsoFade = 1.0 - smoothstep(0.20, 0.70, detailLOD);
-                    col = mix(col, jacketCol * (0.30 + 0.55 * tz), torsoFade * smoothstep(aa, -aa, dTorso));
-                    alpha = max(alpha, torsoFade * smoothstep(aa, -aa, dTorso));
+                    float torsoFade = 1.0 - safeSmoothstep(0.20, 0.70, detailLOD);
+                    col = mix(col, jacketCol * (0.30 + 0.55 * tz), torsoFade * safeSmoothstep(aa, -aa, dTorso));
+                    alpha = max(alpha, torsoFade * safeSmoothstep(aa, -aa, dTorso));
                 }
 
                 if (detailLOD > 0.15) {
-                    float earMask = max(smoothstep(aa, -aa, dEars), smoothstep(aa, -aa, dNose));
+                    float earMask = max(safeSmoothstep(aa, -aa, dEars), safeSmoothstep(aa, -aa, dNose));
                     if (earMask > 0.001) {
                         col = mix(col, skinCol * 0.88, earMask);
                         alpha = max(alpha, earMask);
@@ -2415,10 +2429,10 @@
                     float ang = atan(whorlP.y, whorlP.x);
                     float rad = length(whorlP);
                     float strands = sin(ang * 28.0 + rad * 16.0) * 0.5 + 0.5;
-                    float spec = pow(clamp(sin(ang * 2.0 + 1.2) * 0.5 + 0.5, 0.0, 1.0), 6.0) * (1.0 - smoothstep(0.0, 0.22, rad));
+                    float spec = pow(clamp(sin(ang * 2.0 + 1.2) * 0.5 + 0.5, 0.0, 1.0), 6.0) * (1.0 - safeSmoothstep(0.0, 0.22, rad));
 
                     vec3 hCol = hairCol * (0.42 + 0.58 * dif) * (0.82 + 0.32 * strands) + vec3(0.25, 0.22, 0.18) * spec;
-                    float headMask = smoothstep(aa, -aa, dHead);
+                    float headMask = safeSmoothstep(aa, -aa, dHead);
                     col = mix(col, hCol, headMask);
                     alpha = max(alpha, headMask);
                 }
@@ -2436,9 +2450,9 @@
             // A single stable beach-space set. The camera moves through this scene;
             // the leaders do not jump between unrelated coastal and portrait renders.
             vec3 renderPreludePlatform(vec2 uv, float progress) {
-                float approach = smoothstep(64.0, 111.0, progress);
+                float approach = safeSmoothstep(64.0, 111.0, progress);
                 float cameraScale = exp2(mix(-2.0, 3.3, approach));
-                vec2 world = uv / cameraScale + mix(vec2(0.0, -0.15), vec2(0.0, 0.10), smoothstep(66.0, 90.0, progress));
+                vec2 world = uv / cameraScale + mix(vec2(0.0, -0.15), vec2(0.0, 0.10), safeSmoothstep(66.0, 90.0, progress));
                 vec2 sandP = world * 6.0 + uShoreAnchor * 20.0;
                 float grain = fbm(sandP, 0.72);
                 vec3 col = mix(vec3(0.74, 0.59, 0.39), vec3(0.94, 0.80, 0.55), grain);
@@ -2446,10 +2460,10 @@
                 // Water, crowd and treeline stay in the same coordinate frame as
                 // the platform while they leave the camera's field of view.
                 float shore = world.x + 2.85 + 0.13 * sin(world.y * 2.6 + uShoreAnchor.y * 8.0);
-                float water = 1.0 - smoothstep(-0.08, 0.05, shore);
-                float foam = 1.0 - smoothstep(0.0, 0.10, abs(shore));
+                float water = 1.0 - safeSmoothstep(-0.08, 0.05, shore);
+                float foam = 1.0 - safeSmoothstep(0.0, 0.10, abs(shore));
                 col = mix(col, vec3(0.08, 0.34, 0.45) + foam * vec3(0.56, 0.54, 0.40), water);
-                float trees = smoothstep(1.65, 1.82, world.x);
+                float trees = safeSmoothstep(1.65, 1.82, world.x);
                 float canopy = fbm(world * 3.0 + uSeed * 0.01, 0.65);
                 col = mix(col, vec3(0.12, 0.29, 0.18) + canopy * 0.12, trees * (0.70 + 0.3 * canopy));
 
@@ -2457,10 +2471,10 @@
                     vec2 crowdGrid = world * 1.7 + vec2(0.27, 0.18);
                     vec2 cell = floor(crowdGrid + 0.5);
                     vec2 jitter = (hash22(cell + uSeed * 0.02) - 0.5) * 0.34;
-                    float crowdZone = smoothstep(0.78, 1.18, abs(world.y)) * (1.0 - trees);
-                    crowdZone *= 1.0 - smoothstep(2.1, 2.6, abs(world.x));
+                    float crowdZone = safeSmoothstep(0.78, 1.18, abs(world.y)) * (1.0 - trees);
+                    crowdZone *= 1.0 - safeSmoothstep(2.1, 2.6, abs(world.x));
                     vec2 dotP = (crowdGrid - cell - jitter) / vec2(0.12, 0.18);
-                    float crowdDot = 1.0 - smoothstep(0.72, 1.0, length(dotP));
+                    float crowdDot = 1.0 - safeSmoothstep(0.72, 1.0, length(dotP));
                     float dotShade = hash21(cell + 3.7);
                     col = mix(col, mix(vec3(0.12, 0.13, 0.16), vec3(0.57, 0.28, 0.17), dotShade), crowdDot * crowdZone);
                 }
@@ -2468,17 +2482,17 @@
                 // Raised timber dais: the offset shadow, riser, deck and steps
                 // make its height legible from the overhead approach.
                 vec2 deckP = abs(world - vec2(0.0, 0.02));
-                float shadow = (1.0 - smoothstep(0.0, 0.13, max(deckP.x - 1.92, deckP.y - 0.69))) * 0.48;
+                float shadow = (1.0 - safeSmoothstep(0.0, 0.13, max(deckP.x - 1.92, deckP.y - 0.69))) * 0.48;
                 col *= 1.0 - shadow;
                 vec2 riserP = abs(world - vec2(-0.06, 0.10));
-                float riser = 1.0 - smoothstep(0.0, 0.035, max(riserP.x - 1.84, riserP.y - 0.62));
+                float riser = 1.0 - safeSmoothstep(0.0, 0.035, max(riserP.x - 1.84, riserP.y - 0.62));
                 col = mix(col, vec3(0.30, 0.19, 0.13), riser);
                 vec2 topP = abs(world - vec2(0.0, 0.18));
-                float deck = 1.0 - smoothstep(0.0, 0.028, max(topP.x - 1.75, topP.y - 0.54));
+                float deck = 1.0 - safeSmoothstep(0.0, 0.028, max(topP.x - 1.75, topP.y - 0.54));
                 float planks = 0.5 + 0.5 * sin(world.y * 54.0);
                 vec3 deckCol = mix(vec3(0.48, 0.30, 0.20), vec3(0.66, 0.44, 0.27), planks * 0.23 + 0.35);
                 col = mix(col, deckCol, deck);
-                float steps = 1.0 - smoothstep(0.0, 0.04, max(abs(world.x) - 0.56, abs(world.y + 0.55) - 0.25));
+                float steps = 1.0 - safeSmoothstep(0.0, 0.04, max(abs(world.x) - 0.56, abs(world.y + 0.55) - 0.25));
                 col = mix(col, vec3(0.54, 0.35, 0.22) + 0.08 * sin(world.y * 38.0), steps * (1.0 - deck));
 
                 float leaderPx = 1.0 / max(min(uRes.x, uRes.y) * cameraScale * max(uViewZoom, 0.01), 1.0);
@@ -2492,7 +2506,7 @@
                 // The last camera move enters the centre leader's hair. Follicles
                 // and curved fibres are drawn in the same world coordinates as the
                 // head, so scrubbing or reversing remains deterministic.
-                float macro = smoothstep(2.5, 6.0, cameraScale);
+                float macro = safeSmoothstep(2.5, 6.0, cameraScale);
                 if (macro > 0.0) {
                     vec2 scalp = world - vec2(0.0, 0.10);
                     vec2 grid = scalp * 43.0;
@@ -2502,15 +2516,15 @@
                             vec2 cell = floor(grid) + vec2(float(ix), float(iy));
                             vec2 root = cell + 0.18 + 0.64 * hash22(cell + uSeed * 0.02);
                             vec2 d = grid - root;
-                            float follicle = 1.0 - smoothstep(0.055, 0.15, length(d));
+                            float follicle = 1.0 - safeSmoothstep(0.055, 0.15, length(d));
                             roots = mix(roots, vec3(0.12, 0.075, 0.065), follicle);
                             float bend = 0.22 * sin(d.y * 1.8 + hash21(cell) * 6.28);
-                            float fibre = (1.0 - smoothstep(0.025, 0.085, abs(d.x - bend)))
-                                        * smoothstep(-0.10, 0.08, d.y) * (1.0 - smoothstep(1.0, 1.55, d.y));
+                            float fibre = (1.0 - safeSmoothstep(0.025, 0.085, abs(d.x - bend)))
+                                        * safeSmoothstep(-0.10, 0.08, d.y) * (1.0 - safeSmoothstep(1.0, 1.55, d.y));
                             roots = mix(roots, vec3(0.09, 0.055, 0.045), fibre * 0.85);
                         }
                     }
-                    float scalpMask = 1.0 - smoothstep(0.155, 0.175, length(scalp));
+                    float scalpMask = 1.0 - safeSmoothstep(0.155, 0.175, length(scalp));
                     col = mix(col, roots, macro * scalpMask);
                 }
                 return col;
@@ -2521,7 +2535,7 @@
                 float crowdScale = 34.0 * exp2(-8.2 * tUnified);
                 float crowdPx = crowdScale / max(min(uRes.x, uRes.y) * max(uViewZoom, 0.01), 1.0);
                 vec2 crowdUV = uv * crowdScale;
-                float detailLOD = smoothstep(718.0, 758.0, z);
+                float detailLOD = safeSmoothstep(718.0, 758.0, z);
 
                 // Ground: Warm sunlit golden beach sand with ripples, subtle wind patterns, and fine grain
                 vec2 sandP = uv * 8.0 + vec2(uShoreAnchor.x * 25.0, 0.0);
@@ -2534,8 +2548,8 @@
                 // Shoreline ocean water and white breaker foam on the left (visible in early crowd view z < 740)
                 float shoreEdge = (uv.x + 0.68) * 1.5;
                 if (shoreEdge < 0.0 && z < 740.0) {
-                    float waterWeight = smoothstep(0.0, -0.28, shoreEdge) * (1.0 - smoothstep(712.0, 738.0, z));
-                    float surfFoam = smoothstep(0.045, 0.0, abs(shoreEdge + 0.02 * sin(uv.y * 22.0 + uTime * 2.2)));
+                    float waterWeight = safeSmoothstep(0.0, -0.28, shoreEdge) * (1.0 - safeSmoothstep(712.0, 738.0, z));
+                    float surfFoam = safeSmoothstep(0.045, 0.0, abs(shoreEdge + 0.02 * sin(uv.y * 22.0 + uTime * 2.2)));
                     vec3 oceanCol = mix(vec3(0.12, 0.58, 0.70), vec3(0.03, 0.20, 0.38), clamp(-shoreEdge * 2.0, 0.0, 1.0));
                     oceanCol = mix(oceanCol, vec3(0.96, 0.99, 1.0), surfFoam);
                     sandCol = mix(sandCol, oceanCol, waterWeight);
@@ -2568,26 +2582,26 @@
                 col = mix(col, pHero.rgb, pHero.a);
 
                 // Hero Cranial Crown & Cerebral Cortex Reveal (Z = 785..830)
-                float cortexReveal = smoothstep(785.0, 822.0, z);
+                float cortexReveal = safeSmoothstep(785.0, 822.0, z);
                 if (cortexReveal > 0.01) {
                     vec2 hp = crowdUV / 0.165;
                     float r = length(hp);
-                    float mask = smoothstep(1.00, 0.88, r);
+                    float mask = safeSmoothstep(1.00, 0.88, r);
                     // Multi-resolution sulcal pattern (cortical D ≈ 2.73–2.79): broad primary
                     // folds (H=0.3), secondary gyri (H=0.5) and fine tertiary dimpling (H=0.7).
                     float sulcalDepth = fbm(hp * 3.0, 0.3) * 0.50
                                       + fbm(hp * 8.0, 0.5) * 0.30
                                       + fbm(hp * 22.0, 0.7) * 0.20;
                     // Primary sulci: longitudinal fissure + Sylvian lateral sulcus
-                    float fissure = smoothstep(0.036, 0.0, abs(hp.x));
-                    float sylvian = smoothstep(0.028, 0.0, abs(hp.y - 0.12 + hp.x * 0.30));
+                    float fissure = safeSmoothstep(0.036, 0.0, abs(hp.x));
+                    float sylvian = safeSmoothstep(0.028, 0.0, abs(hp.y - 0.12 + hp.x * 0.30));
                     float primarySulci = max(fissure, sylvian * 0.90);
                     // Surface relief from the mid-frequency band → lit gyral crowns, shaded walls
                     float rEps = 0.035 / sqrt(max(uViewZoom, 1.0));
                     float reliefX = fbm((hp + vec2(rEps, 0.0)) * 8.0, 0.5) - fbm(hp * 8.0, 0.5);
                     float reliefY = fbm((hp + vec2(0.0, rEps)) * 8.0, 0.5) - fbm(hp * 8.0, 0.5);
                     float relief  = clamp(0.52 - (reliefX * 2.0 + reliefY * 1.2) * (9.0 * sqrt(max(uViewZoom, 1.0))), 0.0, 1.0);
-                    float gyri = smoothstep(0.40, 0.56, sulcalDepth + relief * 0.10);
+                    float gyri = safeSmoothstep(0.40, 0.56, sulcalDepth + relief * 0.10);
                     // Wet pia-arachnoid over desaturated pink-grey cortex; sulcal floors dark
                     vec3 piaCol    = vec3(0.74, 0.60, 0.58);
                     vec3 crownCol  = vec3(0.78, 0.46, 0.44);
@@ -2597,20 +2611,20 @@
                     cortexCol *= (1.0 - 0.55 * primarySulci);
                     cortexCol *= 0.80 + 0.30 * relief;
                     // Pia-arachnoid microvessels: fine dark-maroon threads over the crowns
-                    float pial = smoothstep(0.020, 0.0, abs(fbm(hp * 6.5 + 2.3, 0.5) - 0.5));
+                    float pial = safeSmoothstep(0.020, 0.0, abs(fbm(hp * 6.5 + 2.3, 0.5) - 0.5));
                     cortexCol = mix(cortexCol, vec3(0.36, 0.05, 0.07), pial * gyri * 0.45);
                     // Broad wet-membrane sheen (no neon rim)
-                    float wetSheen = smoothstep(0.55, 0.95, gyri) * (0.5 + 0.5 * relief);
+                    float wetSheen = safeSmoothstep(0.55, 0.95, gyri) * (0.5 + 0.5 * relief);
                     cortexCol += vec3(0.22, 0.16, 0.14) * wetSheen;
                     // Darken toward the skull aperture so the brain sits inside the head
-                    cortexCol *= 0.55 + 0.45 * smoothstep(1.02, 0.70, r);
+                    cortexCol *= 0.55 + 0.45 * safeSmoothstep(1.02, 0.70, r);
                     col = mix(col, cortexCol, cortexReveal * mask);
                 }
 
                 // Phase 14: Cerebral Neural & Synaptic Network (Z = 822..900)
                 // IFS abs-fold generates true branching dendrite geometry (D ≈ 1.6 per Caserta 1995)
                 // Three neuron populations: pyramidal (apical dendrite), stellate, basket
-                float wBrain = smoothstep(822.0, 842.0, z);
+                float wBrain = safeSmoothstep(822.0, 842.0, z);
                 if (wBrain > 0.01) {
                     // Smooth, non-repeating descent into the neuropil
                     float nScale = 5.2 * exp2(-1.9 * clamp((z - 822.0) / 78.0, 0.0, 1.0));
@@ -2640,10 +2654,10 @@
                         float seg = abs(dp.y) - dw;
                         float fade = exp(-kf * 0.30);
                         float dAA = max(1.4 * nPx, 0.0012);
-                        float m = smoothstep(dAA, 0.0, seg) * fade;
+                        float m = safeSmoothstep(dAA, 0.0, seg) * fade;
                         dendrite += m;
                         // Soft rim light on one side of each branch (reads as a cylinder)
-                        dendLight += smoothstep(dAA * 1.8, dAA * 0.15, seg + dw * 0.55) * fade * 0.45;
+                        dendLight += safeSmoothstep(dAA * 1.8, dAA * 0.15, seg + dw * 0.55) * fade * 0.45;
                         // Sparse action potentials: short warm sparks, not a sine wash
                         float sparkCell = hash21(floor(dp * 2.3) + kf * 1.7);
                         float spark = pow(max(0.0, sin(dp.x * 3.2 - uTime * 2.4 + sparkCell * 6.28)), 18.0);
@@ -2657,22 +2671,22 @@
                     vec2 sg = fract(np * 0.30 + vec2(uSeed * 0.1, 0.0)) - 0.5;
                     float somaR = 0.085 + 0.030 * hash21(floor(np * 0.30));
                     float somaAA = max(1.5 * nPx * 0.30, 0.003);
-                    float soma = smoothstep(somaR, somaR - somaAA * 2.5, length(sg));
-                    float nucleus = smoothstep(somaR * 0.50, somaR * 0.50 - somaAA * 2.0, length(sg + vec2(0.012, 0.010)));
+                    float soma = safeSmoothstep(somaR, somaR - somaAA * 2.5, length(sg));
+                    float nucleus = safeSmoothstep(somaR * 0.50, somaR * 0.50 - somaAA * 2.0, length(sg + vec2(0.012, 0.010)));
 
                     // ── Myelinated axons: wavy bundles, quiet ivory (no blue grid) ────
                     float axonWarp = vnoise(np * 0.9 + 9.1) - 0.5;
                     float dAxon = abs(fract(np.x * 0.16 + axonWarp * 0.55) - 0.5) - 0.012;
-                    float myelin = smoothstep(max(1.5 * nPx * 0.16, 0.0015), 0.0, dAxon);
+                    float myelin = safeSmoothstep(max(1.5 * nPx * 0.16, 0.0015), 0.0, dAxon);
                     // Nodes of Ranvier: irregular gaps, not a uniform comb
-                    float ranvier = smoothstep(0.35, 0.65, fract(np.y * 0.16 + vnoise(np * 0.6) * 0.8));
+                    float ranvier = safeSmoothstep(0.35, 0.65, fract(np.y * 0.16 + vnoise(np * 0.6) * 0.8));
                     myelin *= ranvier;
 
                     // ── Synaptic boutons: sparse warm twinkles ──────────────────────────
                     vec2 bCell = floor(np * 1.15);
                     vec2 bF = fract(np * 1.15) - 0.5;
                     vec2 bRnd = hash22(bCell + uSeed * 0.07);
-                    float bouton = smoothstep(max(2.5 * nPx * 1.15, 0.045), 0.0, length(bF - (bRnd - 0.5) * 0.25));
+                    float bouton = safeSmoothstep(max(2.5 * nPx * 1.15, 0.045), 0.0, length(bF - (bRnd - 0.5) * 0.25));
                     bouton *= pow(0.5 + 0.5 * sin(uTime * 2.2 + bRnd.x * 6.28), 12.0);
 
                     vec3 brainCol = brainBg;
@@ -2684,7 +2698,7 @@
                     brainCol += vec3(1.0, 0.72, 0.30) * bouton * 0.55;
 
                     // Optical falloff into tissue depth + gentle vignette
-                    brainCol *= 0.85 + 0.15 * smoothstep(1.2, 0.2, length(uv));
+                    brainCol *= 0.85 + 0.15 * safeSmoothstep(1.2, 0.2, length(uv));
                     col = mix(col, brainCol, wBrain);
                 }
 
@@ -2708,10 +2722,10 @@
 
                 // Deep warm thoracic cavity: mediastinal shadow behind the lungs
                 vec3 col = mix(vec3(0.17, 0.10, 0.10), vec3(0.05, 0.025, 0.03),
-                               smoothstep(-0.55, 0.55, bp.y));
+                               safeSmoothstep(-0.55, 0.55, bp.y));
                 // Faint rib arcs catching the light on the chest wall
                 float ribArc = sin(bp.y * 15.0 + 0.55 * cos(bp.x * 4.0));
-                col += vec3(0.045, 0.030, 0.026) * smoothstep(0.55, 1.0, ribArc) * 0.35;
+                col += vec3(0.045, 0.030, 0.026) * safeSmoothstep(0.55, 1.0, ribArc) * 0.35;
 
                 // 1. Bilateral Lung Parenchyma (Left & Right Lung Lobes)
                 float lungIn = 0.0;   // union of both lung masks, used to clip airways/vessels
@@ -2731,7 +2745,7 @@
                     }
 
                     float lungAA = max(2.0 * lungPx, 0.006);
-                    float lungMask = smoothstep(0.42 + lungAA, 0.42 - lungAA, lobeD);
+                    float lungMask = safeSmoothstep(0.42 + lungAA, 0.42 - lungAA, lobeD);
                     lungIn = max(lungIn, lungMask);
                     if (lungMask > 0.001) {
                         // Spongy lung parenchyma: coarse lobules, fine acinar grain,
@@ -2740,20 +2754,20 @@
                                      + vnoise(lp * 92.0 + uTime * 0.08) * 0.30
                                      + fbm(lp * 180.0, 0.85) * 0.25;
                         vec3 tissueCol = mix(vec3(0.34, 0.10, 0.13), vec3(0.72, 0.30, 0.34), sponge);
-                        float subPleural = smoothstep(0.26, 0.44, lobeD) * (1.0 - smoothstep(0.44, 0.47, lobeD));
+                        float subPleural = safeSmoothstep(0.26, 0.44, lobeD) * (1.0 - safeSmoothstep(0.44, 0.47, lobeD));
                         tissueCol *= 1.0 - 0.30 * subPleural;
                         // Thin glistening pleural edge (single soft highlight, no halo)
-                        tissueCol += vec3(0.40, 0.25, 0.26) * smoothstep(0.435, 0.465, lobeD) * 0.55;
+                        tissueCol += vec3(0.40, 0.25, 0.26) * safeSmoothstep(0.435, 0.465, lobeD) * 0.55;
 
                         // Interlobar fissures: shadowed crease with a faint lit lip
                         float fisLine = lp.y - (0.08 - s * 0.04) + lp.x * 0.25;
-                        float fissure = smoothstep(max(1.8 * lungPx, 0.004), 0.0, abs(fisLine));
-                        float fisShadow = smoothstep(max(4.5 * lungPx, 0.010), 0.0, abs(fisLine + 0.014));
+                        float fissure = safeSmoothstep(max(1.8 * lungPx, 0.004), 0.0, abs(fisLine));
+                        float fisShadow = safeSmoothstep(max(4.5 * lungPx, 0.010), 0.0, abs(fisLine + 0.014));
                         tissueCol *= (1.0 - fisShadow * 0.45);
                         tissueCol += vec3(0.30, 0.18, 0.19) * fissure * 0.60;
 
                         // Fine distal airways / microvessels marbling the parenchyma
-                        float mottle = smoothstep(0.050, 0.0, abs(fbm(lp * 24.0 + s * 4.0, 0.55) - 0.5));
+                        float mottle = safeSmoothstep(0.050, 0.0, abs(fbm(lp * 24.0 + s * 4.0, 0.55) - 0.5));
                         tissueCol = mix(tissueCol, vec3(0.42, 0.14, 0.16), mottle * 0.25);
 
                         col = mix(col, tissueCol, lungMask);
@@ -2771,17 +2785,17 @@
                         float trLight = 0.35 + 0.65 * trNormZ;
                         // Cartilaginous C-rings: regular horizontal ribbing along the trachea
                         float ringPhase = cos(trY * 110.0);
-                        float cRing = smoothstep(0.1, 0.7, ringPhase) * (1.0 - dTr / trR);
+                        float cRing = safeSmoothstep(0.1, 0.7, ringPhase) * (1.0 - dTr / trR);
 
                         float dl = dTr / trR;
                         vec3 airwayWallCol = mix(vec3(0.60, 0.30, 0.34), vec3(0.78, 0.52, 0.54), cRing) * trLight;
-                        airwayWallCol *= 0.45 + 0.55 * smoothstep(0.30, 1.0, dl); // shaded lumen
+                        airwayWallCol *= 0.45 + 0.55 * safeSmoothstep(0.30, 1.0, dl); // shaded lumen
                         airwayWallCol = mix(airwayWallCol, vec3(0.78, 0.70, 0.72), cRing * 0.25);
 
                         float spec = pow(max(0.0, trNormZ * 0.9 + 0.1), 16.0);
                         airwayWallCol += vec3(0.50, 0.42, 0.44) * spec * 0.25;
 
-                        col = mix(col, airwayWallCol, smoothstep(trR, trR - max(1.8 * lungPx, 0.0018), dTr));
+                        col = mix(col, airwayWallCol, safeSmoothstep(trR, trR - max(1.8 * lungPx, 0.0018), dTr));
                     }
                 }
 
@@ -2798,9 +2812,9 @@
                         float brNormZ = sqrt(max(0.0, 1.0 - (dBr / brR) * (dBr / brR)));
                         float brLight = 0.35 + 0.65 * brNormZ;
                         float brRings = cos(proj * 140.0);
-                        float brRingHi = smoothstep(0.1, 0.7, brRings) * (1.0 - dBr / brR);
+                        float brRingHi = safeSmoothstep(0.1, 0.7, brRings) * (1.0 - dBr / brR);
                         vec3 brCol = mix(vec3(0.56, 0.34, 0.38), vec3(0.74, 0.55, 0.57), brRingHi) * brLight;
-                        col = mix(col, brCol, smoothstep(brR, brR - max(1.8 * lungPx, 0.0016), dBr));
+                        col = mix(col, brCol, safeSmoothstep(brR, brR - max(1.8 * lungPx, 0.0016), dBr));
                     }
                 }
 
@@ -2862,18 +2876,18 @@
 
                 // Everything is clipped to the lung fields: nothing may float in the
                 // mediastinum or over the chest wall.
-                float lungGate = smoothstep(0.0, 0.10, lungIn);
+                float lungGate = safeSmoothstep(0.0, 0.10, lungIn);
                 float brAA = max(1.5 * lungPx, 0.0012);
-                float bronchial = smoothstep(brAA, 0.0, bronSDF) * lungGate;
-                float artery    = smoothstep(brAA, 0.0, artSDF)  * lungGate;
-                float vein      = smoothstep(brAA, 0.0, veinSDF) * lungGate;
+                float bronchial = safeSmoothstep(brAA, 0.0, bronSDF) * lungGate;
+                float artery    = safeSmoothstep(brAA, 0.0, artSDF)  * lungGate;
+                float vein      = safeSmoothstep(brAA, 0.0, veinSDF) * lungGate;
 
                 // Airway wall: pink connective tissue, paler with each generation;
                 // cartilage banding only on the proximal generations.
-                float bronTone = smoothstep(0.0, 4.0, bronGen);
+                float bronTone = safeSmoothstep(0.0, 4.0, bronGen);
                 vec3 bronCol = mix(vec3(0.72, 0.52, 0.52), vec3(0.82, 0.68, 0.66), bronTone);
                 float band = 0.5 + 0.5 * sin((p.x + p.y) * 95.0 + bronGen * 2.0);
-                bronCol *= 0.90 + 0.10 * band * smoothstep(2.0, 0.0, bronGen);
+                bronCol *= 0.90 + 0.10 * band * safeSmoothstep(2.0, 0.0, bronGen);
 
                 col = mix(col, bronCol,                 bronchial * 0.82);
                 col = mix(col, vec3(0.24, 0.26, 0.50),  artery * 0.52);
@@ -2883,16 +2897,16 @@
                 float airVelocity = 6.5;
                 float airStream = sin(trY * 70.0 + uTime * airVelocity) * 0.5 + 0.5;
                 airStream += sin(length(p) * 45.0 - p.y * 30.0 + uTime * airVelocity * 1.3) * 0.5;
-                airStream = pow(airStream, 3.0);
-                float inhaleIntensity = smoothstep(-0.2, 0.8, sin(breathPhase));
+                airStream = pow(max(airStream, 0.0), 3.0);
+                float inhaleIntensity = safeSmoothstep(-0.2, 0.8, sin(breathPhase));
 
                 if (abs(trX) < trR && trY >= 0.18 && trY <= 0.58) {
                     vec3 airFlowCol = mix(vec3(0.45, 0.62, 0.68), vec3(0.80, 0.86, 0.86), airStream);
                     col += airFlowCol * airStream * inhaleIntensity * 0.22;
                 }
                 float o2Part = vnoise(p * 28.0 + vec2(0.0, uTime * 4.0));
-                float o2Glow = pow(smoothstep(0.72, 0.95, o2Part), 4.0);
-                col += vec3(0.30, 0.62, 0.68) * o2Glow * inhaleIntensity * 0.24 * smoothstep(0.0, 0.10, lungIn);
+                float o2Glow = pow(safeSmoothstep(0.72, 0.95, o2Part), 4.0);
+                col += vec3(0.30, 0.62, 0.68) * o2Glow * inhaleIntensity * 0.24 * safeSmoothstep(0.0, 0.10, lungIn);
 
                 return col;
             }
@@ -2902,7 +2916,7 @@
                 float tAlv = clamp((z - 965.0) / 60.0, 0.0, 1.0);
                 // Single monotonic zoom that settles. Starts close to the calibre of the
                 // terminal bronchioles we just left, then swells into a true sac close-up.
-                float aScale = mix(4.2, 2.6, smoothstep(0.0, 1.0, tAlv));
+                float aScale = mix(4.2, 2.6, safeSmoothstep(0.0, 1.0, tAlv));
                 float alvPx = aScale / max(min(uRes.x, uRes.y) * max(uViewZoom, 0.01), 1.0);
                 vec2 ap = uv * aScale;
                 ap += vec2(sin(uTime * 0.045), cos(uTime * 0.037)) * 0.08;
@@ -2957,10 +2971,10 @@
 
                 float diff = max(0.0, dot(N, L));
                 float spec = pow(max(0.0, dot(N, H)), 24.0);
-                float fresnel = pow(1.0 - normZ, 3.2);
+                float fresnel = pow(max(1.0 - normZ, 0.0), 3.2);
 
                 float septum = max(0.0, secondDist - minDist);
-                float creviceAO = smoothstep(0.0, 0.18, septum);
+                float creviceAO = safeSmoothstep(0.0, 0.18, septum);
 
                 // Thin translucent respiratory membrane stretched over the capillary bed.
                 // Colour varies with the underlying wall tissue, not with a breathing pulse.
@@ -2969,14 +2983,14 @@
                                        0.45 + 0.55 * wallTex);
                 vec3 col = membraneCol * (0.30 + 0.70 * diff) * creviceAO;
                 // Subsurface scattering: light bleeds through the thin wall at grazing angles
-                col += vec3(0.80, 0.30, 0.26) * pow(1.0 - normZ, 2.2) * 0.30;
+                col += vec3(0.80, 0.30, 0.26) * pow(max(1.0 - normZ, 0.0), 2.2) * 0.30;
                 // Broad wet specular (single soft lobe), not a pinpoint highlight
                 col += vec3(0.95, 0.86, 0.84) * spec * 0.45;
 
                 // Septal walls: thin pale rims, deep occlusion in the fold between sacs
-                float septaRim = smoothstep(max(4.0 * alvPx, 0.014), max(1.0 * alvPx, 0.002), septum);
+                float septaRim = safeSmoothstep(max(4.0 * alvPx, 0.014), max(1.0 * alvPx, 0.002), septum);
                 col = mix(col, vec3(0.78, 0.56, 0.54), septaRim * 0.38);
-                col *= mix(0.70, 1.0, smoothstep(0.0, 0.22, septum));
+                col *= mix(0.70, 1.0, safeSmoothstep(0.0, 0.22, septum));
 
                 // 2. Voronoi-edge capillary mesh (irregular web, D≈1.5 in 2D section)
                 // Real alveolar capillaries follow Voronoi-like septa, NOT a trig grid
@@ -2998,18 +3012,18 @@
                 // Voronoi edge = thin band where minD ≈ min2D (equidistant from two cells)
                 float capEdgeD  = capMin2D - capMinD; // → 0 at Voronoi edge
                 float capAA = max(2.2 * alvPx * 4.8, 0.012);
-                float isCapillary = smoothstep(capAA, 0.0, capEdgeD);
+                float isCapillary = safeSmoothstep(capAA, 0.0, capEdgeD);
 
                 // 3. Micro-Circulation: RBCs travelling along Voronoi edge capillaries
                 // Blood converts from deoxygenated (blue-purple) to oxygenated (scarlet)
                 // Flow direction: along the edge, animated by uTime
                 float capFlow   = fract(capMinD * 3.8 + uTime * 0.42 + bestId * 2.1);
-                float rbcCell   = pow(0.5 + 0.5 * sin(capFlow * 22.0 - uTime * 11.0), 4.0);
+                float rbcCell   = pow(max(0.5 + 0.5 * sin(capFlow * 22.0 - uTime * 11.0), 0.0), 4.0);
 
                 vec3 deoxBlood = vec3(0.20, 0.04, 0.12);
                 vec3 oxBlood   = vec3(0.72, 0.09, 0.11);
                 // Exchange progress: blood entering the capillary bed is deox, leaving is ox
-                float exchProg  = smoothstep(0.1, 0.9, fract(capMinD * 1.6 + bestId));
+                float exchProg  = safeSmoothstep(0.1, 0.9, fract(capMinD * 1.6 + bestId));
                 vec3 bloodCol   = mix(deoxBlood, oxBlood, exchProg);
 
                 if (isCapillary > 0.01) {
@@ -3020,31 +3034,31 @@
                 // 4. O₂ diffusion LOCALISED to thin inter-alveolar septa
                 // Real gas exchange only occurs across the respiratory membrane (<0.5µm thick)
                 // → show O2 flux only where capEdgeD is very small (membrane zone)
-                float septumThin = smoothstep(0.08, 0.0, capEdgeD); // at the septum boundary
+                float septumThin = safeSmoothstep(0.08, 0.0, capEdgeD); // at the septum boundary
                 float o2Noise    = vnoise(bestOffset * 42.0 + vec2(0.0, uTime * 3.2));
-                float o2Flux     = pow(smoothstep(0.70, 0.93, o2Noise), 5.0) * septumThin;
+                float o2Flux     = pow(safeSmoothstep(0.70, 0.93, o2Noise), 5.0) * septumThin;
                 float o2Intensity = (0.55 + 0.45 * breath);
                 // O₂ flux: faint cyan-white cross-fade, only across the respiratory membrane
                 col += vec3(0.30, 0.78, 0.85) * o2Flux * o2Intensity * 0.45;
 
                 // Surfactant film: a soft, desaturated wet sheen at the dome apex.
                 // (No rainbow thin-film iridescence — real surfactant is optically clear.)
-                col += vec3(0.55, 0.38, 0.36) * pow(normZ, 2.2) * 0.07;
+                col += vec3(0.55, 0.38, 0.36) * pow(max(normZ, 0.0), 2.2) * 0.07;
 
                 // 5. Pores of Kohn (Inter-alveolar collateral ventilation pores)
                 vec2 poreCenter = (hash22(vec2(bestId, 4.39)) - 0.5) * bestRadius * 0.7;
                 float dPore = length(bestOffset - poreCenter);
                 float poreR = 0.052;
                 if (dPore < poreR) {
-                    float poreRim = smoothstep(poreR, poreR - max(2.0 * alvPx, 0.003), dPore);
+                    float poreRim = safeSmoothstep(poreR, poreR - max(2.0 * alvPx, 0.003), dPore);
                     vec3 poreLumenCol = vec3(0.12, 0.03, 0.06);
                     col = mix(col, poreLumenCol, poreRim * 0.60);
                 }
 
                 // Optical grain, depth recession for farther sacs, and a soft field vignette
                 col *= 0.94 + 0.12 * fbm(ap * 30.0, 0.80);
-                col = mix(col, vec3(0.10, 0.035, 0.045), smoothstep(0.0, 0.55, bestId) * 0.18);
-                col *= 1.0 - 0.28 * smoothstep(0.35, 1.05, length(uv));
+                col = mix(col, vec3(0.10, 0.035, 0.045), safeSmoothstep(0.0, 0.55, bestId) * 0.18);
+                col *= 1.0 - 0.28 * safeSmoothstep(0.35, 1.05, length(uv));
 
                 return col;
             }
@@ -3128,7 +3142,7 @@
                     q = mat2(0.8, 0.6, -0.6, 0.8) * q;
                     q *= 1.92;
                     float f = fbm(q + vec2(t * 0.05, float(i) * 1.7), 0.62);
-                    lace = max(lace, smoothstep(0.055, 0.0, abs(f - 0.5)));
+                    lace = max(lace, safeSmoothstep(0.055, 0.0, abs(f - 0.5)));
                 }
                 return lace;
             }
@@ -3151,7 +3165,7 @@
                     vec2 subC     = trunk + vec2(cos(angOff), sin(angOff)) * 0.18 * subS;
                     float dr      = length(f - subC);
                     float jagg    = fbm(rel * (8.0 + kf * 4.0) + vec2(rnd.y * 5.0, kf), 0.75) * 0.12;
-                    canopy = max(canopy, smoothstep(subR + jagg + 0.04, subR - 0.02, dr));
+                    canopy = max(canopy, safeSmoothstep(subR + jagg + 0.04, subR - 0.02, dr));
                 }
                 return canopy;
             }
@@ -3175,14 +3189,14 @@
                     // h < 0 = ocean, [0, sandWidth] = beach sand, > sandWidth = land
 
                     float sandWidth  = 0.058;
-                    float chartFade  = 1.0 - smoothstep(590.0, 630.0, z);
-                    float beachFade  = smoothstep(610.0, 655.0, z);
+                    float chartFade  = 1.0 - safeSmoothstep(590.0, 630.0, z);
+                    float beachFade  = safeSmoothstep(610.0, 655.0, z);
 
                     // ── SKY (visible when zoomed out at high altitude) ────────
                     float horizonY = mix(0.22, -0.9, tCoast);
                     vec3 sky = mix(vec3(0.55, 0.75, 0.95), vec3(0.90, 0.92, 1.00),
-                                  smoothstep(horizonY, horizonY + 0.35, uv.y));
-                    float cloud = smoothstep(0.42, 0.56,
+                                  safeSmoothstep(horizonY, horizonY + 0.35, uv.y));
+                    float cloud = safeSmoothstep(0.42, 0.56,
                                   fbm(uv * vec2(4.0, 2.5) + vec2(t * 0.08, 0.0), 0.60));
                     sky = mix(sky, vec3(1.0, 1.0, 1.0), cloud * 0.75);
 
@@ -3198,38 +3212,38 @@
                         vec3 deepCol  = vec3(0.02, 0.10, 0.22);
                         vec3 nearCol  = vec3(0.08, 0.52, 0.65);
                         // sub-surface scatter near the breaker
-                        float ssr     = smoothstep(-0.08, 0.0, h);
+                        float ssr     = safeSmoothstep(-0.08, 0.0, h);
                         vec3 ssrCol   = mix(nearCol, vec3(0.18, 0.72, 0.68), ssr * 0.5);
                         colCoast = mix(deepCol, ssrCol, 1.0 - depth);
 
                         // Spectral wave crests & whitecap foam
                         float wv      = oceanWaves(p, t);
-                        float foamCrest  = smoothstep(0.68, 0.90, wv * 0.5 + 0.5);
-                        float shoalFoam  = smoothstep(0.055, 0.0, abs(h + 0.008 * wv));
-                        float swash      = smoothstep(0.025, 0.0,
+                        float foamCrest  = safeSmoothstep(0.68, 0.90, wv * 0.5 + 0.5);
+                        float shoalFoam  = safeSmoothstep(0.055, 0.0, abs(h + 0.008 * wv));
+                        float swash      = safeSmoothstep(0.025, 0.0,
                                            abs(h + 0.018 * sin(p.y * 28.0 + t * 2.1)));
                         // Iterative domain-folded foam lace gives fractal, lacy breakers
                         float crestLace  = foamLace(p * 26.0 + vec2(t * 0.06, 0.0), t)
-                                         * smoothstep(0.16, 0.02, -h);
+                                         * safeSmoothstep(0.16, 0.02, -h);
                         float totalFoam = max(max(foamCrest * 0.55, max(shoalFoam, swash)),
                                               crestLace * 0.85);
                         colCoast = mix(colCoast, vec3(0.96, 0.99, 1.00), totalFoam);
 
                         // Langmuir circulation streaks — faint wind rows aligned with the swell
                         float streakWarp = oceanWaves(p * vec2(0.35, 0.16), t * 0.65) * 2.4;
-                        float streak = pow(0.5 + 0.5 * sin(p.y * 34.0 + streakWarp * 5.0), 10.0);
+                        float streak = pow(max(0.5 + 0.5 * sin(p.y * 34.0 + streakWarp * 5.0), 0.0), 10.0);
                         colCoast = mix(colCoast, vec3(0.10, 0.34, 0.42),
-                                       streak * 0.28 * smoothstep(0.02, 0.30, -h));
+                                       streak * 0.28 * safeSmoothstep(0.02, 0.30, -h));
 
                         // Sun glint (sparkle)
-                        float glint = smoothstep(0.92, 1.0,
+                        float glint = safeSmoothstep(0.92, 1.0,
                                       fbm(p * 120.0 + vec2(t * 0.4, 0.0), 0.5));
                         colCoast = mix(colCoast, vec3(1.0, 0.98, 0.9), glint * 0.5 * (1.0 - beachFade));
 
                     } else if (h < sandWidth) {
                         // ── BEACH SAND ────────────────────────────────────────
                         float normH  = h / sandWidth;
-                        float wetness = 1.0 - smoothstep(0.0, 0.25, normH);
+                        float wetness = 1.0 - safeSmoothstep(0.0, 0.25, normH);
                         vec3 drySand  = vec3(0.90, 0.82, 0.60);
                         vec3 wetSand  = vec3(0.52, 0.46, 0.33);
                         colCoast = mix(drySand, wetSand, wetness * 0.70);
@@ -3254,17 +3268,17 @@
                                     minD = min(minD, dp);
                                 }
                             }
-                            float pebble   = smoothstep(0.28, 0.44, minD);
+                            float pebble   = safeSmoothstep(0.28, 0.44, minD);
                             vec3 pebbleCol = mix(vec3(0.42, 0.38, 0.30), vec3(0.70, 0.65, 0.52), pebble);
                             colCoast = mix(colCoast, pebbleCol, beachFade * 0.30);
                         }
 
                         // Foam lace / swash tongue near water edge
-                        float laceFoam = smoothstep(0.045, 0.012, abs(h - 0.012))
+                        float laceFoam = safeSmoothstep(0.045, 0.012, abs(h - 0.012))
                                        * (0.5 + 0.5 * sin(p.y * 310.0 + t * 1.8));
                         // Fractal lace fringe where the swash sheet is thinnest
                         float laceFringe = foamLace(p * 140.0 + vec2(t * 0.12, 0.0), t)
-                                         * smoothstep(0.05, 0.0, abs(h - 0.012));
+                                         * safeSmoothstep(0.05, 0.0, abs(h - 0.012));
                         laceFoam = max(laceFoam * 0.85, laceFringe);
                         colCoast = mix(colCoast, vec3(0.97, 0.98, 0.99), laceFoam * 0.70);
 
@@ -3288,7 +3302,7 @@
                         // Canopy-occlusion shadow (AO)
                         crownCol *= (1.0 - c1 * c2 * 0.5 * 0.45);
 
-                        colCoast = mix(dune, crownCol, smoothstep(0.05, 0.55, canopy));
+                        colCoast = mix(dune, crownCol, safeSmoothstep(0.05, 0.55, canopy));
 
                         // Fine undergrowth fBm under canopy
                         float ugrowth = fbm(p * 140.0, 0.80) * canopy;
@@ -3306,25 +3320,25 @@
                         float isoFreq = 10.0 + 30.0 * clamp(slope * 0.35, 0.0, 1.0);
                         float isoAA = max(0.008, 0.025 / sqrt(max(uViewZoom, 1.0)));
 
-                        float iso    = smoothstep(isoAA, 0.0, abs(fract(h * isoFreq + 0.5) - 0.5));
+                        float iso    = safeSmoothstep(isoAA, 0.0, abs(fract(h * isoFreq + 0.5) - 0.5));
                         vec3 isoCol  = (h < 0.0) ? vec3(0.60, 0.88, 1.0) : vec3(0.70, 0.90, 0.60);
                         colCoast = mix(colCoast, isoCol, iso * chartFade * 0.60);
                         // Secondary (coarser) contour band
-                        float iso2 = smoothstep(isoAA * 0.5, 0.0, abs(fract(h * isoFreq * 0.5 + 0.5) - 0.5));
+                        float iso2 = safeSmoothstep(isoAA * 0.5, 0.0, abs(fract(h * isoFreq * 0.5 + 0.5) - 0.5));
                         colCoast = mix(colCoast, vec3(0.80, 0.95, 1.0), iso2 * chartFade * 0.25);
                     }
 
                     // A reference contour of the illustrative field, distinct from the
                     // physical shoreline and retained across the two coastal visits.
-                    float referenceLine = 1.0 - smoothstep(0.0, max(0.008 / max(uViewZoom, 1.0), 0.0015), abs(referenceField(uv)));
-                    float fieldTint = smoothstep(-0.14, 0.14, referenceField(uv));
+                    float referenceLine = 1.0 - safeSmoothstep(0.0, max(0.008 / max(uViewZoom, 1.0), 0.0015), abs(referenceField(uv)));
+                    float fieldTint = safeSmoothstep(-0.14, 0.14, referenceField(uv));
                     colCoast = mix(colCoast, vec3(0.10, 0.31, 0.39), fieldTint * chartFade * 0.13);
                     colCoast = mix(colCoast, vec3(1.0, 0.38, 0.13), referenceLine * chartFade * 0.9);
 
                     // ── Koch snowflake construction overlay (Phase 10, early aerial z<600) ──
                     // Shows iterative Koch construction: D = ln4/ln3 ≈ 1.2619 ≈ British coastline D
                     if (z < 602.0 && chartFade > 0.3) {
-                        float kochFade = smoothstep(602.0, 585.0, z) * chartFade;
+                        float kochFade = safeSmoothstep(602.0, 585.0, z) * chartFade;
                         // N ramps from 0→5 as z goes from 570→600
                         float kN = clamp((z - 570.0) / 5.5, 0.0, 5.0);
                         // Show snowflake in upper-right corner of view (doesn't overlap main terrain)
@@ -3332,18 +3346,18 @@
                         float kPx = 2.8 / max(min(uRes.x, uRes.y) * max(uViewZoom, 0.01), 1.0);
                         float kd = kochSDF(kp, kN);
                         // Pixel-accurate outline & fill
-                        float kOutline = smoothstep(max(2.0 * kPx, 0.004), 0.0, abs(kd - 0.012));
-                        float kFill    = smoothstep(max(1.5 * kPx, 0.002), -max(1.5 * kPx, 0.002), kd - 0.012) * 0.18;
+                        float kOutline = safeSmoothstep(max(2.0 * kPx, 0.004), 0.0, abs(kd - 0.012));
+                        float kFill    = safeSmoothstep(max(1.5 * kPx, 0.002), -max(1.5 * kPx, 0.002), kd - 0.012) * 0.18;
                         vec3 kCol = mix(vec3(0.80, 0.95, 1.0), vec3(0.50, 0.80, 1.0), kFill / 0.18);
                         colCoast = mix(colCoast, kCol, (kOutline + kFill) * kochFade * 0.85);
                         // Label: dim text-like hash marks showing "D≈1.26"
-                        float label = smoothstep(0.008, 0.0, abs(uv.y - 0.18)) *
-                                      smoothstep(0.12, 0.0, abs(uv.x - 0.52));
+                        float label = safeSmoothstep(0.008, 0.0, abs(uv.y - 0.18)) *
+                                      safeSmoothstep(0.12, 0.0, abs(uv.x - 0.52));
                         colCoast = mix(colCoast, vec3(0.9, 1.0, 0.9), label * kochFade * 0.6);
                     }
 
                     // ── Crowd dots appearing on sand as we zoom in ────────────
-                    float crowdDensity = smoothstep(635.0, 680.0, z);
+                    float crowdDensity = safeSmoothstep(635.0, 680.0, z);
                     if (crowdDensity > 0.01 && h >= 0.004 && h <= sandWidth) {
                         vec2 bGrid = p * 980.0;
                         vec2 bCell = floor(bGrid);
@@ -3351,7 +3365,7 @@
                         vec2 bRnd  = hash22(bCell + uSeed * 0.1);
                         if (bRnd.x > 0.38) {
                             float dDot    = length(bF - (bRnd - 0.5) * 0.38);
-                            float dotMask = smoothstep(0.40, 0.06, dDot);
+                            float dotMask = safeSmoothstep(0.40, 0.06, dDot);
                             vec3 pCol     = getPalette(bRnd.y, uPalette);
                             colCoast = mix(colCoast, pCol, dotMask * crowdDensity * 0.90);
                         }
@@ -3360,7 +3374,7 @@
                     // ── Blend to close-up crowd scene (z = 668..718) ─────────
                     if (z > 668.0) {
                         vec3 colCrowd   = renderCrowdHeadAndBrain(uv, z);
-                        float blendCrowd = smoothstep(668.0, 712.0, z);
+                        float blendCrowd = safeSmoothstep(668.0, 712.0, z);
                         return mix(colCoast, colCrowd, blendCrowd);
                     }
 
@@ -3374,7 +3388,7 @@
                     // Passing through a warm veil at the midpoint hides the change in
                     // spatial scale, so it reads as moving through tissue, not a cut.
                     if (z > 878.0) {
-                        float wLungs = smoothstep(878.0, 910.0, z);
+                        float wLungs = safeSmoothstep(878.0, 910.0, z);
                         vec3 lCol = renderBronchialLungs(uv, z);
                         float veil = sin(wLungs * PI);
                         vec3 mixed = mix(cCol, lCol, wLungs);
@@ -3390,7 +3404,7 @@
                     // Terminal bronchiole opening into the acinus: longer dissolve with a
                     // paler tissue veil so the change of scale never snaps.
                     if (z > 946.0) {
-                        float wAlv = smoothstep(946.0, 972.0, z);
+                        float wAlv = safeSmoothstep(946.0, 972.0, z);
                         vec3 alvCol = renderRealisticAlveoli(uv, z);
                         float veil = sin(wAlv * PI);
                         vec3 mixed = mix(lCol, alvCol, wAlv);
@@ -3414,7 +3428,7 @@
                     float progress = z - 180.0;
                     // One forward camera move: coast → crowd → raised platform →
                     // centre leader's hair roots. No aerial pullback before tiles.
-                    float platformMix = smoothstep(58.0, 78.0, progress);
+                    float platformMix = safeSmoothstep(58.0, 78.0, progress);
                     if (platformMix > 0.0) {
                         vec3 platform = renderPreludePlatform(viewUv, progress);
                         col = platform;
@@ -3424,7 +3438,7 @@
                         col = mix(renderStage3(viewUv, coastZ), col, platformMix);
                     }
                     if (z < 193.0) {
-                        col = mix(renderStage1(uv, 179.9), col, smoothstep(180.0, 193.0, z));
+                        col = mix(renderStage1(uv, 179.9), col, safeSmoothstep(180.0, 193.0, z));
                     }
                 } else if (z < 180.0) {
                     col = renderStage1(uv, z);
@@ -3438,11 +3452,11 @@
                 }
 
                 if (uPrelude < 0.5 && z >= 530.0 && z < 570.0) {
-                    col = mix(col, renderStage3(viewUv, 570.0), smoothstep(530.0, 570.0, z));
+                    col = mix(col, renderStage3(viewUv, 570.0), safeSmoothstep(530.0, 570.0, z));
                 }
 
                 if (z >= 170.0 && z < 180.0) {
-                    float w = smoothstep(170.0, 190.0, z);
+                    float w = safeSmoothstep(170.0, 190.0, z);
                     col = mix(col, vec3(0.05, 0.03, 0.06), w);
                 }
 
@@ -3464,6 +3478,9 @@
         gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VERT_SRC));
         gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FRAG_SRC));
         gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+            console.error('Shader link error:', gl.getProgramInfoLog(prog));
+        }
         gl.useProgram(prog);
 
         const quadBuf = gl.createBuffer();
@@ -4497,7 +4514,8 @@
         });
 
         function resizeCanvases() {
-            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const maxDpr = window.innerWidth < 768 ? 1.5 : 2;
+            const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
             glCanvas.width = Math.floor(window.innerWidth * dpr);
             glCanvas.height = Math.floor(window.innerHeight * dpr);
             hatCanvas.width = Math.floor(window.innerWidth * dpr);
@@ -4525,7 +4543,7 @@ const AUDIO_BOUNDS = {
   minRate:       0.45,
   maxRate:       2.25,
   minSwishGain:  0.22,
-  maxSwishGain:  0.80,
+  maxSwishGain:  0.60,
 };
 
 function _aClamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -4775,22 +4793,22 @@ class ProceduralMorphAudioEngine {
         const a = (i / xf) * Math.PI * 0.5;
         out[i] = tmp[len + i] * Math.cos(a) + tmp[i] * Math.sin(a);
       }
-      // Remove DC offset and normalize RMS to ~0.28 so filtered noise matches organ loudness
+      // Remove DC offset and normalize gently (RMS ~0.18, peak <= 0.58) so filters never clip
       let mean = 0;
       for (let i = 0; i < len; i++) mean += out[i];
       mean /= len;
       let sumSq = 0;
       for (let i = 0; i < len; i++) { out[i] -= mean; sumSq += out[i] * out[i]; }
       const rms = Math.sqrt(sumSq / len) || 1;
-      const scale = Math.min(2.2, 0.28 / rms);
-      for (let i = 0; i < len; i++) out[i] = _aClamp(out[i] * scale, -0.95, 0.95);
+      const scale = Math.min(1.6, 0.18 / rms);
+      for (let i = 0; i < len; i++) out[i] = _aClamp(out[i] * scale, -0.58, 0.58);
     }
     return buf;
   }
 
   _createOrganWave(ctx) {
-    // Warm Diapason/Flute pipe spectrum: rich fundamental with soft upper rolloff (no sawtooth buzz)
-    const harmonics = [0, 1.0, 0.24, 0.08, 0.025, 0.008];
+    // Glass-smooth Diapason/Flute pipe spectrum: zero harsh upper buzz or mobile vocal-fry rasp
+    const harmonics = [0, 1.0, 0.20, 0.05];
     const real = new Float32Array(harmonics.length);
     const imag = new Float32Array(harmonics.length);
     for (let i = 1; i < harmonics.length; i++) imag[i] = harmonics[i];
@@ -4798,8 +4816,8 @@ class ProceduralMorphAudioEngine {
   }
 
   _createFluteWave(ctx) {
-    // Pure warm Gedackt/Flute pipe for pedals, Stage II bed, Shepard shimmer & Alveoli
-    const harmonics = [0, 1.0, 0.14, 0.03];
+    // Ultra-clean Gedackt/Sine pipe for pedals, Stage II bed, Shepard shimmer & Alveoli
+    const harmonics = [0, 1.0, 0.10];
     const real = new Float32Array(harmonics.length);
     const imag = new Float32Array(harmonics.length);
     for (let i = 1; i < harmonics.length; i++) imag[i] = harmonics[i];
@@ -4824,39 +4842,53 @@ class ProceduralMorphAudioEngine {
         .catch(() => {});
     }
 
-    // Output safety chain: compressor + warm low shelf + master gain
+    // Output safety chain: gentle sub-55Hz highpass + brickwall limiter + master gain
+    // Avoids mobile speaker rattle ("vocal fry") and digital clipping with near-zero CPU cost.
     this.sceneBus = ctx.createGain();
-    this.sceneBus.gain.value = 1.0;
+    this.sceneBus.gain.value = 0.85;
+
+    const safetyHP = ctx.createBiquadFilter();
+    safetyHP.type = "highpass";
+    safetyHP.frequency.value = 55;
+    safetyHP.Q.value = 0.5;
 
     this.compressor = ctx.createDynamicsCompressor();
-    this.compressor.threshold.value = -10;
-    this.compressor.knee.value = 24;
-    this.compressor.ratio.value = 2.0;
-    this.compressor.attack.value = 0.03;
-    this.compressor.release.value = 0.25;
-
-    const warmth = ctx.createBiquadFilter();
-    warmth.type = "lowshelf";
-    warmth.frequency.value = 150;
-    warmth.gain.value = 1.5;
+    this.compressor.threshold.value = -6;
+    this.compressor.knee.value = 6;
+    this.compressor.ratio.value = 10;
+    this.compressor.attack.value = 0.005;
+    this.compressor.release.value = 0.12;
 
     this.masterGain = ctx.createGain();
     this.masterGain.gain.value = 0;
 
-    this.sceneBus.connect(this.compressor);
-    this.compressor.connect(warmth);
-    warmth.connect(this.masterGain);
+    this.sceneBus.connect(safetyHP);
+    safetyHP.connect(this.compressor);
+    this.compressor.connect(this.masterGain);
     this.masterGain.connect(ctx.destination);
 
-    // Procedural hall reverb send (velvety low-passed tail)
-    const convolver = ctx.createConvolver();
-    convolver.buffer = this._createHallIR(ctx, 2.6, 2.6);
+    // Lightweight dual-tap warm stereo feedback delay (replaces heavy 2.6s ConvolverNode
+    // which caused audio-buffer underrun crackle on mobile phones!)
     this.reverbBus = ctx.createGain();
-    this.reverbBus.gain.value = 0.28;
-    const revReturn = ctx.createGain();
-    revReturn.gain.value = 0.34;
-    this.reverbBus.connect(convolver);
-    convolver.connect(revReturn);
+    this.reverbBus.gain.value = 0.24;
+    const delayL = ctx.createDelay(1.0);
+    const delayR = ctx.createDelay(1.0);
+    delayL.delayTime.value = 0.19;
+    delayR.delayTime.value = 0.29;
+    const dampL = ctx.createBiquadFilter();
+    const dampR = ctx.createBiquadFilter();
+    dampL.type = "lowpass"; dampL.frequency.value = 1400; dampL.Q.value = 0.5;
+    dampR.type = "lowpass"; dampR.frequency.value = 1300; dampR.Q.value = 0.5;
+    const fbL = ctx.createGain(); fbL.gain.value = 0.28;
+    const fbR = ctx.createGain(); fbR.gain.value = 0.26;
+    const panL = ctx.createStereoPanner(); panL.pan.value = -0.55;
+    const panR = ctx.createStereoPanner(); panR.pan.value =  0.55;
+    const revReturn = ctx.createGain(); revReturn.gain.value = 0.28;
+
+    this.reverbBus.connect(delayL);
+    this.reverbBus.connect(delayR);
+    delayL.connect(dampL); dampL.connect(fbL); fbL.connect(delayR); dampL.connect(panL); panL.connect(revReturn);
+    delayR.connect(dampR); dampR.connect(fbR); fbR.connect(delayL); dampR.connect(panR); panR.connect(revReturn);
     revReturn.connect(this.sceneBus);
 
     // ── STAGE I: Warm Pipe-Organ & Recursive Fractal Voice Bank ──────────────
@@ -4934,16 +4966,16 @@ class ProceduralMorphAudioEngine {
 
     this.s2BedOscA = ctx.createOscillator();
     this.s2BedOscA.setPeriodicWave(this.fluteWave);
-    this.s2BedOscA.frequency.value = _aMidiHz(this._scaleMidi(0, -1));
+    this.s2BedOscA.frequency.value = _aMidiHz(this._scaleMidi(0, 0));
     this.s2BedOscB = ctx.createOscillator();
     this.s2BedOscB.type = "sine";
     this.s2BedOscB.frequency.value = _aMidiHz(this._scaleMidi(4, 0));
     this.s2BedFilter = ctx.createBiquadFilter();
     this.s2BedFilter.type = "lowpass";
-    this.s2BedFilter.frequency.value = 640;
+    this.s2BedFilter.frequency.value = 820;
     this.s2BedFilter.Q.value = 0.5;
     this.s2BedGain = ctx.createGain();
-    this.s2BedGain.gain.value = 0.24;
+    this.s2BedGain.gain.value = 0.22;
     this.s2BedOscA.connect(this.s2BedFilter);
     this.s2BedOscB.connect(this.s2BedFilter);
     this.s2BedFilter.connect(this.s2BedGain);
@@ -4951,9 +4983,14 @@ class ProceduralMorphAudioEngine {
     this.s2BedOscA.start();
     this.s2BedOscB.start();
 
+    this.s2SwishHP = ctx.createBiquadFilter();
+    this.s2SwishHP.type = "highpass";
+    this.s2SwishHP.frequency.value = 140;
+    this.s2SwishHP.Q.value = 0.5;
     this.s2SwishBus = ctx.createGain();
-    this.s2SwishBus.gain.value = 0.92;
-    this.s2SwishBus.connect(this.s2Bus);
+    this.s2SwishBus.gain.value = 0.85;
+    this.s2SwishBus.connect(this.s2SwishHP);
+    this.s2SwishHP.connect(this.s2Bus);
 
     // ── STAGE III & PRELUDE: Continuous Pink-Noise Sculpted Primitives ───────
     this.noiseBuf = this._createPinkNoiseBuffer(ctx, 8.0);
@@ -5026,13 +5063,13 @@ class ProceduralMorphAudioEngine {
     this.prePadOscA.start();
     this.prePadOscB.start();
 
-    // Intimate cranial / organic warm hum (Phase 13 + gentle bed under Phase 14)
+    // Intimate cranial / organic warm hum (Phase 13 + gentle bed under Phase 14, phone-safe register)
     this.headOsc = ctx.createOscillator();
     this.headOsc.type = "sine";
-    this.headOsc.frequency.value = _aClamp(_aMidiHz(this._scaleMidi(0, -1)), 65, 160);
+    this.headOsc.frequency.value = _aClamp(_aMidiHz(this._scaleMidi(0, 0)), 110, 220);
     this.headHarm = ctx.createOscillator();
     this.headHarm.setPeriodicWave(this.fluteWave);
-    this.headHarm.frequency.value = _aClamp(this.headOsc.frequency.value * 1.5, 100, 320);
+    this.headHarm.frequency.value = _aClamp(this.headOsc.frequency.value * 1.5, 165, 360);
     this.headLP = ctx.createBiquadFilter();
     this.headLP.type = "lowpass";
     this.headLP.frequency.value = 340;
@@ -5194,13 +5231,10 @@ class ProceduralMorphAudioEngine {
     const zoomFactor = _aClamp(1.0 + 0.16 * Math.log2(Math.max(viewZoom, 1.0)), 0.75, 1.75);
     const baseRate = _aClamp(speedFactor * zoomFactor * 0.85, AUDIO_BOUNDS.minRate, AUDIO_BOUNDS.maxRate);
 
-    // Multi-speed fractal copies: main + deep 0.5× + upper 1.5× when zoomed or dense
+    // Multi-speed fractal copies: max 2 simultaneous copies to stay clean & lightweight on mobile
     const copies = [{ mult: 1.0, gainScale: 1.0, panOffset: 0.0 }];
-    if (viewZoom >= 1.25 || zoomZ >= 407.5) {
-      copies.push({ mult: 0.55, gainScale: 0.52, panOffset: -0.28 });
-    }
-    if (viewZoom >= 2.2 || flips >= 18) {
-      copies.push({ mult: 1.50, gainScale: 0.38, panOffset: 0.28 });
+    if (viewZoom >= 1.5 || zoomZ >= 420.0) {
+      copies.push({ mult: 0.65, gainScale: 0.48, panOffset: -0.25 });
     }
 
     const norm = Math.sqrt(copies.length);
@@ -5210,12 +5244,12 @@ class ProceduralMorphAudioEngine {
     for (let i = 0; i < copies.length; i++) {
       const c = copies[i];
       const rate = _aClamp(baseRate * c.mult, AUDIO_BOUNDS.minRate, AUDIO_BOUNDS.maxRate);
-      const gainVal = _aClamp((baseGain * c.gainScale) / norm, 0.06, 0.75);
-      const dur = _aClamp(0.46 / Math.sqrt(rate), 0.26, 0.95);
+      const gainVal = _aClamp((baseGain * c.gainScale) / norm, 0.05, 0.55);
+      const dur = _aClamp(0.46 / Math.sqrt(rate), 0.28, 0.85);
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, nowSec);
-      env.gain.linearRampToValueAtTime(gainVal, nowSec + 0.022);
+      env.gain.linearRampToValueAtTime(gainVal, nowSec + 0.032);
       env.gain.exponentialRampToValueAtTime(0.0001, nowSec + dur);
 
       const p = ctx.createStereoPanner();
@@ -5282,10 +5316,10 @@ class ProceduralMorphAudioEngine {
     const panY = _aClamp(appState.panY || 0.0, -1.0, 1.0);
     const uTimeSec = (nowMs - (appState.startTime || nowMs)) * 0.001;
 
-    // ── Normalized stage weights (sum always equals 1.0 -> zero dead zones) ──
-    const wPreIn  = _aSmooth(166.0, 196.0, z);
-    const wPreOut = 1.0 - _aSmooth(296.0, 324.0, z);
-    const wS2In   = _aSmooth(296.0, 324.0, z);
+    // ── Normalized stage weights (Prelude waves finish fading BEFORE Einstein Hats at Z=310) ──
+    const wPreIn  = _aSmooth(166.0, 194.0, z);
+    const wPreOut = 1.0 - _aSmooth(276.0, 304.0, z);
+    const wS2In   = _aSmooth(290.0, 310.0, z);
     const wS2Out  = 1.0 - _aSmooth(686.0, 716.0, z);
     const wS3In   = _aSmooth(686.0, 716.0, z);
 
@@ -5385,61 +5419,60 @@ class ProceduralMorphAudioEngine {
     this.s1Pan.pan.setTargetAtTime(_aClamp(panX * 0.55, -0.75, 0.75), now, tau);
     this.s1Bus.gain.setTargetAtTime(_aClamp(Math.sqrt(ws1) * 0.68, 0.0, 0.75), now, tau);
 
-    // ── Stage II: Smooth warm fifth flute bed beneath event-triggered blade swish ─────
-    const s2BridgeFreq = _aClamp(_aMidiHz(this._scaleMidi(chordDeg, -1)) * (1.0 + 0.008 * _aFbm1(uTimeSec * 0.2, this._scale.seedNorm)), AUDIO_BOUNDS.minFreq, 180.0);
-    const s2FifthFreq = _aClamp(s2BridgeFreq * 1.5, 100.0, 360.0);
+    // ── Stage II: Clear warm fifth flute bed (130–330 Hz, audible on phone speakers without buzz) ──
+    const s2BridgeFreq = _aClamp(_aMidiHz(this._scaleMidi(chordDeg, 0)) * (1.0 + 0.005 * _aFbm1(uTimeSec * 0.2, this._scale.seedNorm)), 110.0, 260.0);
+    const s2FifthFreq = _aClamp(s2BridgeFreq * 1.5, 165.0, 390.0);
     const s2City = _aSmooth(505.0, 602.5, z) * (1.0 - _aSmooth(602.5, 700.0, z));
-    const s2Cutoff = _aClamp((480 + 520 * s2City + 200 * Math.log2(vz)) * (1.0 + 0.22 * panY), AUDIO_BOUNDS.minCutoff, 1800.0);
+    const s2Cutoff = _aClamp((620 + 480 * s2City + 180 * Math.log2(vz)) * (1.0 + 0.20 * panY), AUDIO_BOUNDS.minCutoff, 1600.0);
     this.s2BedOscA.frequency.setTargetAtTime(s2BridgeFreq, now, 0.16);
     this.s2BedOscB.frequency.setTargetAtTime(s2FifthFreq, now, 0.16);
     this.s2BedFilter.frequency.setTargetAtTime(s2Cutoff, now, tau);
-    const s2BedLevel = _aClamp(0.28 + 0.08 * s2City, 0.24, 0.38);
+    const s2BedLevel = _aClamp(0.22 + 0.06 * s2City, 0.18, 0.30);
     this.s2BedGain.gain.setTargetAtTime(s2BedLevel, now, tau);
-    this.s2Pan.pan.setTargetAtTime(_aClamp(panX * 0.55, -0.75, 0.75), now, tau);
-    this.s2Bus.gain.setTargetAtTime(_aClamp(Math.sqrt(ws2) * 0.90, 0.0, 1.0), now, tau);
+    this.s2Pan.pan.setTargetAtTime(_aClamp(panX * 0.50, -0.70, 0.70), now, tau);
+    this.s2Bus.gain.setTargetAtTime(_aClamp(Math.sqrt(ws2) * 0.85, 0.0, 0.90), now, tau);
 
-    // ── Stage III + Coastal Prelude 5b: level-matched fBm-drifted organic layers ───
-    const surfDrift = _aFbm1(uTimeSec * 0.28 * Math.sqrt(spd), this._scale.seedNorm + 1.1, 3);
-    const foamDrift = _aFbm1(uTimeSec * 0.42 * Math.sqrt(spd), this._scale.seedNorm + 4.7, 3);
-    const crowdDrift = _aFbm1(uTimeSec * 0.35, this._scale.seedNorm + 9.2, 2);
+    // ── Stage III + Coastal Prelude 5b: clean headroom-safe noise levels (zero peak distortion) ──
+    const surfDrift = _aFbm1(uTimeSec * 0.25 * Math.sqrt(spd), this._scale.seedNorm + 1.1, 3);
+    const foamDrift = _aFbm1(uTimeSec * 0.36 * Math.sqrt(spd), this._scale.seedNorm + 4.7, 3);
+    const crowdDrift = _aFbm1(uTimeSec * 0.30, this._scale.seedNorm + 9.2, 2);
 
     const wCoast = (wpre > 0.01 ? wpre : 0) + ws3 * (1.0 - _aSmooth(830.0, 885.0, z));
     const wBeach = ws3 * _aSmooth(745.0, 785.0, z) * (1.0 - _aSmooth(855.0, 900.0, z));
-    const wCrowd = wpre * 0.65 + ws3 * _aSmooth(815.0, 855.0, z) * (1.0 - _aSmooth(900.0, 945.0, z));
+    const wCrowd = wpre * 0.45 + ws3 * _aSmooth(815.0, 855.0, z) * (1.0 - _aSmooth(900.0, 945.0, z));
     const wHead  = ws3 * _aSmooth(890.0, 925.0, z) * (1.0 - _aSmooth(965.0, 1005.0, z));
     const wBrain = ws3 * _aSmooth(955.0, 985.0, z) * (1.0 - _aSmooth(1030.0, 1065.0, z));
     const wLungs = ws3 * _aSmooth(1020.0, 1050.0, z) * (1.0 - _aSmooth(1092.0, 1122.0, z));
     const wAlv   = ws3 * _aSmooth(1085.0, 1115.0, z);
 
-    const surfCut = _aClamp(520 + surfDrift * 780 + wBeach * 320 + panY * 140, AUDIO_BOUNDS.minCutoff, 2400.0);
-    const foamCut = _aClamp(1100 + foamDrift * 1200, 700.0, 3200.0);
-    const crowdCut = _aClamp(480 + crowdDrift * 420, 320.0, 1400.0);
+    const surfCut = _aClamp(460 + surfDrift * 520 + wBeach * 260 + panY * 120, AUDIO_BOUNDS.minCutoff, 1600.0);
+    const foamCut = _aClamp(1000 + foamDrift * 850, 650.0, 2400.0);
+    const crowdCut = _aClamp(480 + crowdDrift * 320, 320.0, 1100.0);
 
     this.surfLP.frequency.setTargetAtTime(surfCut, now, tau);
-    this.surfGain.gain.setTargetAtTime(_aClamp(wCoast * (0.58 + 0.28 * surfDrift), 0.0, 0.85), now, tau);
+    this.surfGain.gain.setTargetAtTime(_aClamp(wCoast * (0.95 + 0.35 * surfDrift), 0.0, 1.35), now, tau);
     this.foamBP.frequency.setTargetAtTime(foamCut, now, tau);
-    this.foamGain.gain.setTargetAtTime(_aClamp((wCoast * 0.60 + wBeach * 0.80) * (0.30 + 0.24 * foamDrift), 0.0, 0.65), now, tau);
+    this.foamGain.gain.setTargetAtTime(_aClamp((wCoast * 0.55 + wBeach * 0.85) * (0.38 + 0.24 * foamDrift), 0.0, 0.85), now, tau);
     this.crowdBP.frequency.setTargetAtTime(crowdCut, now, tau);
-    this.crowdGain.gain.setTargetAtTime(_aClamp(wCrowd * (0.72 + 0.30 * crowdDrift), 0.0, 1.05), now, tau);
+    this.crowdGain.gain.setTargetAtTime(_aClamp(wCrowd * (1.05 + 0.35 * crowdDrift), 0.0, 1.45), now, tau);
 
-    // Warm horizon pad bridges Phase 5 -> Coastal Prelude 5b -> Stage II (calibrated to match Stage I RMS)
-    this.prePadOscA.frequency.setTargetAtTime(_aClamp(_aMidiHz(this._scaleMidi(chordDeg, -1)), AUDIO_BOUNDS.minFreq, 160), now, 0.2);
-    this.prePadOscB.frequency.setTargetAtTime(_aClamp(_aMidiHz(this._scaleMidi(chordDeg + 4, 0)), 140, 360), now, 0.2);
-    this.prePadGain.gain.setTargetAtTime(_aClamp(wpre * 0.10, 0.0, 0.14), now, tau);
+    // Warm horizon pad bridges Phase 5 -> Coastal Prelude 5b -> Stage II (clean, audible on phone)
+    this.prePadOscA.frequency.setTargetAtTime(_aClamp(_aMidiHz(this._scaleMidi(chordDeg, 0)), 110, 240), now, 0.2);
+    this.prePadOscB.frequency.setTargetAtTime(_aClamp(_aMidiHz(this._scaleMidi(chordDeg + 4, 0)), 165, 380), now, 0.2);
+    this.prePadGain.gain.setTargetAtTime(_aClamp(wpre * 0.14, 0.0, 0.16), now, tau);
 
     // Balanced warm tissue hum (Phase 13 + soft bed under Phase 14 neural sparks)
-    this.headGain.gain.setTargetAtTime(_aClamp(Math.max(wHead * 0.13, wBrain * 0.11), 0.0, 0.18), now, tau);
+    this.headGain.gain.setTargetAtTime(_aClamp(Math.max(wHead * 0.14, wBrain * 0.12), 0.0, 0.18), now, tau);
 
-    // Phase 15 Lungs — LOCKED directly to shader's sin(uTime * 1.6) tidal cycle!
-    // Boosted to compensate for bandpass attenuation so inhale/exhale stays clearly audible.
+    // Phase 15 Lungs — LOCKED directly to shader's sin(uTime * 1.6) tidal cycle (post-filter gain matched!)
     const breathWave = 0.5 + 0.5 * Math.sin(uTimeSec * 1.6);
-    const breathCut = _aClamp(380 + breathWave * 880, AUDIO_BOUNDS.minCutoff, 1800.0);
+    const breathCut = _aClamp(420 + breathWave * 780, AUDIO_BOUNDS.minCutoff, 1600.0);
     this.breathBP.frequency.setTargetAtTime(breathCut, now, 0.06);
-    this.breathGain.gain.setTargetAtTime(_aClamp(wLungs * (0.95 + 0.90 * breathWave), 0.0, 1.85), now, 0.06);
+    this.breathGain.gain.setTargetAtTime(_aClamp(wLungs * (0.95 + 0.85 * breathWave), 0.0, 1.85), now, 0.06);
 
-    // Phase 16 Alveoli warm harmonic shimmer (calibrated to match surrounding phases)
-    this.alvOscA.frequency.setTargetAtTime(_aClamp(_aMidiHz(this._scaleMidi(chordDeg, 1)), 220, 1200), now, 0.15);
-    this.alvOscB.frequency.setTargetAtTime(_aClamp(_aMidiHz(this._scaleMidi(chordDeg + 4, 1)), 300, 1800), now, 0.15);
+    // Phase 16 Alveoli warm harmonic shimmer
+    this.alvOscA.frequency.setTargetAtTime(_aClamp(_aMidiHz(this._scaleMidi(chordDeg, 1)), 220, 1000), now, 0.15);
+    this.alvOscB.frequency.setTargetAtTime(_aClamp(_aMidiHz(this._scaleMidi(chordDeg + 4, 1)), 300, 1500), now, 0.15);
     this.alvGain.gain.setTargetAtTime(_aClamp(wAlv * (0.14 + 0.06 * breathWave), 0.0, 0.22), now, tau);
 
     // Stage III event layers: synaptic sparks (Phase 14) + heartbeat/capillary pulse (Phases 13 & 16)
@@ -5544,7 +5577,9 @@ audioBtn.addEventListener("click", () => {
                 state.firstFramePainted = true;
                 dismissBootSkeleton();
             }
-            const dt = Math.min(0.1, (now - state.lastFrameTime) * 0.001);
+            const rawDt = Math.max(0.0, (now - state.lastFrameTime) * 0.001);
+            const dt = Math.min(0.1, rawDt);
+            const cruiseDt = Math.min(0.5, rawDt);
             state.lastFrameTime = now;
 
             if (state.holdZoomDir !== 0) {
@@ -5553,7 +5588,7 @@ audioBtn.addEventListener("click", () => {
             }
 
             if (state.autoCruise) {
-                state.targetZoomZ += state.cruiseDir * BASE_Z_RATE * state.cruiseSpeed * dt;
+                state.targetZoomZ += state.cruiseDir * BASE_Z_RATE * state.cruiseSpeed * cruiseDt;
                 if (state.targetZoomZ >= TOTAL_Z) {
                     if (state.zenMode) {
                         // Zen Mode loops seamlessly forever with no controls
