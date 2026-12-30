@@ -1857,6 +1857,9 @@
 
             state.lifeGenCount++;
             state.binaryDiscomfortGlitch = Math.min(1.0, flips / 36.0);
+            if (flips > 0 && typeof morphAudio !== 'undefined' && typeof morphAudio.onLifeFlip === 'function') {
+                morphAudio.onLifeFlip(flips, state.zoomZ, state.viewZoom, state.panX);
+            }
             const el = document.getElementById('geneValley');
             if (el) el.textContent = 'Gen #' + state.lifeGenCount;
         }
@@ -1872,6 +1875,9 @@
             }
             state.lifeGenCount = 0;
             state.binaryDiscomfortGlitch = 1.0;
+            if (typeof morphAudio !== 'undefined' && typeof morphAudio.onLifeFlip === 'function') {
+                morphAudio.onLifeFlip(Math.max(12, Math.floor(state.hatTiles.length * 0.4)), state.zoomZ, state.viewZoom, state.panX);
+            }
             const el = document.getElementById('geneValley');
             if (el) el.textContent = 'Gen #0 (Rand)';
         }
@@ -4076,6 +4082,9 @@
             state.targetPanY += 2.0 * uv.y * dInv;
             state.targetViewZoom = clampedZ;
             syncPanResetVisibility();
+            if (typeof morphAudio !== 'undefined' && typeof morphAudio.onManualZoom === 'function') {
+                morphAudio.onManualZoom(clampedZ / oldZ, state.zoomZ, clampedZ, state.panX);
+            }
         }
 
         function nudgeZoom(dir) {
@@ -4498,116 +4507,168 @@
         window.addEventListener('resize', resizeCanvases);
 
         // ============================================================================
-        // 6. PHASE-BASED WEB AUDIO ENGINE  (HTMLAudioElement + GainNode crossfader)
+        // 6. 3-LAYER PROCEDURAL FRACTAL WEB AUDIO ENGINE (DEV PROTOTYPE)
+        //    Layer 1: Basic sound primitives (organ pipes, pink noise bands, reverb,
+        //             heartbeat pulse, spark pluck, blade-swish AudioBuffer player)
+        //    Layer 2: 4 fractal rules (voice splitting, multi-speed copies,
+        //             Game-of-Life flip triggers, smooth non-repeating fBm drift)
+        //    Layer 3: Continuous smoothstep morph across all phases (Z = 0..1155)
+        //    Audibility guards keep every frequency in [50, 5200] Hz and every
+        //    filter cutoff in [180, 6500] Hz, with RMS-compensated voice scaling.
         // ============================================================================
 
-// ── Per-phase audio cue table ────────────────────────────────────────────────
-// track:     which looping WAV to bring up (key into PHASE_AUDIO_CONFIG.tracks)
-// cuePoint:  seconds into the WAV to seek when this phase is JUMPED TO directly;
-//            null = continue wherever the track currently is (sequential playback)
-// label:     human-readable note for tuning — edit me!
+const AUDIO_BOUNDS = {
+  minFreq:      50.0,
+  maxFreq:    5200.0,
+  minCutoff:   180.0,
+  maxCutoff:  6500.0,
+  minRate:       0.45,
+  maxRate:       2.25,
+  minSwishGain:  0.22,
+  maxSwishGain:  0.80,
+};
+
+function _aClamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function _aSmooth(e0, e1, x) {
+  const t = _aClamp((x - e0) / (e1 - e0 || 1e-6), 0.0, 1.0);
+  return t * t * (3.0 - 2.0 * t);
+}
+function _aHash1(n, seedOffset) {
+  const s = Math.sin(n * 127.1 + seedOffset * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+function _aVNoise1(x, seedOffset) {
+  const i = Math.floor(x);
+  const f = x - i;
+  const u = f * f * (3.0 - 2.0 * f);
+  return _aHash1(i, seedOffset) * (1.0 - u) + _aHash1(i + 1, seedOffset) * u;
+}
+function _aFbm1(x, seedOffset, octaves = 3) {
+  let sum = 0.0, amp = 0.5, freq = 1.0, norm = 0.0;
+  for (let o = 0; o < octaves; o++) {
+    sum += amp * _aVNoise1(x * freq, seedOffset + o * 17.3);
+    norm += amp;
+    amp *= 0.5;
+    freq *= 2.03;
+  }
+  return norm > 0 ? sum / norm : 0.5;
+}
+function _aMidiHz(m) {
+  return _aClamp(440.0 * Math.pow(2.0, (m - 69.0) / 12.0), AUDIO_BOUNDS.minFreq, AUDIO_BOUNDS.maxFreq);
+}
+
 const PHASE_AUDIO_CUES = {
-  //  id  What you see                             Track          Seek-to (jump)   Note
-  1:  { track: "toccataFugue",  cuePoint:  0,    label: "Sierpinski 2D — Toccata & Fugue BWV 565 (Riga Cathedral organ)" },
-  2:  { track: "toccataFugue",  cuePoint:  6.86, label: "Pyramid 3D — Toccata & Fugue BWV 565 continues" },
-  3:  { track: "toccataFugue",  cuePoint: 13.71, label: "Menger Sponge — Toccata & Fugue BWV 565, later phrase" },
-  4:  { track: "toccataFugue",  cuePoint: 20.57, label: "Mandelbulb — Toccata & Fugue BWV 565, closing phrase" },
-  5:  { track: "bladeSlice",  cuePoint:  0,    label: "Facet Plane — blade intro CUT HERE" },
-  6:  { track: "bladeSlice",  cuePoint: 15.0,  label: "Einstein Hat 0/1 — aperiodic edge" },
-  7:  { track: "bladeSlice",  cuePoint: 30.0,  label: "3D Hat Slab — geometric tension" },
-  8:  { track: "bladeSlice",  cuePoint: 45.0,  label: "City Skyline — urban geometry" },
-  9:  { track: "bladeSlice",  cuePoint: 60.0,  label: "True 3D Monotile — still aperiodic" },
-  10: { track: "streetOrgan", cuePoint:  0,    label: "Coastline — organic world begins" },
-  11: { track: "streetOrgan", cuePoint: 27.7,  label: "Beach Crowd — human scale" },
-  12: { track: "streetOrgan", cuePoint: 50.0,  label: "Hero Beach — intimate" },
-  13: { track: "streetOrgan", cuePoint: 68.5,  label: "Single Head — interior" },
-  14: { track: "streetOrgan", cuePoint: 77.7,  label: "Neural Net — synaptic" },
-  15: { track: "streetOrgan", cuePoint: 88.5,  label: "Lung Lobes — respiratory" },
-  16: { track: "streetOrgan", cuePoint: 98.5,  label: "Alveoli — cellular" },
+  1:  { track: "bladeSlice", cuePoint: 0, label: "Phase 1 — Organ root → Sierpinski 3-fold split" },
+  2:  { track: "bladeSlice", cuePoint: 0, label: "Phase 2 — 3D Pyramid wider 4-voice organ hall" },
+  3:  { track: "bladeSlice", cuePoint: 0, label: "Phase 3 — Menger orthogonal 3× rhythmic pulse" },
+  4:  { track: "bladeSlice", cuePoint: 0, label: "Phase 4 — Mandelbulb Shepard shimmer swell" },
+  5:  { track: "bladeSlice", cuePoint: 0, label: "Phase 5 — Facet Plane dry glassy bridge drone" },
+  6:  { track: "bladeSlice", cuePoint: 0, label: "Phase 6 — Hat 0/1 flips → fractal blade swish" },
+  7:  { track: "bladeSlice", cuePoint: 0, label: "Phase 7 — 3D Hat Slab resonant swish + 5th bed" },
+  8:  { track: "bladeSlice", cuePoint: 0, label: "Phase 8 — City Skyline airy shimmer + distant flips" },
+  9:  { track: "bladeSlice", cuePoint: 0, label: "Phase 9 — 3D Hat softening into continuous sea" },
+  10: { track: "bladeSlice", cuePoint: 0, label: "Phase 10 — Coastline fBm rolling surf" },
+  11: { track: "bladeSlice", cuePoint: 0, label: "Phase 11 — Beach breaker wash & breeze" },
+  12: { track: "bladeSlice", cuePoint: 0, label: "Phase 12 — Warm crowd murmur over surf" },
+  13: { track: "bladeSlice", cuePoint: 0, label: "Phase 13 — Single Head intimate hum + pulse" },
+  14: { track: "bladeSlice", cuePoint: 0, label: "Phase 14 — Brain Net sparse synaptic sparks" },
+  15: { track: "bladeSlice", cuePoint: 0, label: "Phase 15 — Lungs tidal breath (locked to sin(uTime*1.6))" },
+  16: { track: "bladeSlice", cuePoint: 0, label: "Phase 16 — Alveoli warm shimmer + capillary pulse" },
 };
 
 const PHASE_AUDIO_CONFIG = {
-  crossfadeSec:  2.5,   // linear crossfade duration (seconds)
-  masterVolume:  0.75,
-  manualIdleSec: 2.0,   // seconds of scroll/pan inactivity before audio fades out
+  crossfadeSec:  0.6,
+  masterVolume:  0.78,
+  manualIdleSec: 2.5,
   tracks: {
-    // "toccataFugue" is a virtual key: it resolves to toccataFugue05/10/20/40 by zoom
-    // speed (Toccata & Fugue in D minor, BWV 565 organ recordings, leading silence trimmed).
-    toccataFugue05: "/sounds/outputs/toccata_fugue_bwv565_slow_144.0s.ogg",
-    toccataFugue10: "/sounds/outputs/toccata_fugue_bwv565_1x_109.7s.ogg",
-    toccataFugue20: "/sounds/outputs/toccata_fugue_bwv565_2x_54.9s.ogg",
-    toccataFugue40: "/sounds/outputs/toccata_fugue_bwv565_4x_27.4s.ogg",
-    seaWaves:    "/sounds/outputs/morph_881293__oolita__sea-waves-los-escullos_fast_50.0s.wav",
-    bladeSlice:  "/sounds/outputs/morph_209073__lukesharples__blade-slice2_fast_70.0s.wav",
-    streetOrgan: "/sounds/outputs/morph_881518__klankbeeld__street-organ-vegetable-market-markt-s-hertogenbosch-nertherlands-1040-am-261121_00071_fast_138.0s.wav",
-  }
+    bladeSlice: "/sounds/outputs/morph_209073__lukesharples__blade-slice2_fast_70.0s.wav",
+  },
+  // Top high-energy slice offsets (seconds) inside the 70s blade-slice WAV
+  bladeOffsets: [0.5, 5.0, 8.0, 13.0, 15.5, 30.0, 35.0, 45.5, 58.0, 62.5],
 };
 
-class MorphAudioEngine {
+class ProceduralMorphAudioEngine {
   constructor(config, cues) {
-    this.config      = config;
-    this.cues        = cues;
-    this.ctx         = null;
-    this.masterGain  = null;
-    this.nodes       = {};   // { key: { audioEl, source, gain, blobUrl } }
+    this.config = config;
+    this.cues = cues;
+    this.isProcedural = true;
+    this.ctx = null;
+    this.masterGain = null;
+    this.compressor = null;
+    this.sceneBus = null;
+    this.reverbBus = null;
+    this.nodes = {};          // kept compatible with preload checks ({ bladeSlice: { ... } })
+    this.bladeBuffer = null;
+    this._bladeRawBuf = null;
+    this._bladeOffsetIdx = 0;
+    this._lastFlipAudioMs = 0;
+    this._lastZoomSwishMs = 0;
+    this._lastSparkMs = 0;
+    this._lastPulseMs = 0;
+    this._lastChordStep = -1;
+    this._chordPhase = 0;
+    this._lastUpdateMs = 0;
+    this._seed = 1337420;
+    this._scale = null;
+    this._rebuildScale(this._seed);
+
     this.activeTrack = null;
-    this.playing     = false;
-    this.wanted      = true;
-    this._idleTimer  = null;
-    this._pauseTimer = null;
-    this._lastPhaseId = null;
-    this.speedKey    = "10";   // 0.5x / 1x / 2x / 4x → toccataFugue05 / 10 / 20 / 40
+    this.playing = false;
+    this.wanted = true;
+    this._idleTimer = null;
+    this._lastPhaseId = 1;
+    this.speedKey = "10";
     this.preloadComplete = false;
     this._preloadPromise = null;
+    this._graphReady = false;
+    this._lastDiag = {
+      stageWeights: { s1: 1, pre: 0, s2: 0, s3: 0 },
+      frequencies: [],
+      cutoffs: [],
+      masterGain: 0,
+      stage1Gain: 0,
+      stage2BedGain: 0,
+      stage3Gain: 0,
+      lastSwishGain: 0,
+      lastSwishRate: 1,
+      recLevel: 0,
+    };
   }
 
-  // ── Collect track keys actively referenced by PHASE_AUDIO_CUES ──────────────
+  _rebuildScale(seed) {
+    const roots = [50, 48, 53, 55, 57, 51]; // D3, C3, F3, G3, A3, Eb3
+    const modes = [
+      [0, 2, 3, 5, 7, 8, 10], // natural minor
+      [0, 2, 3, 5, 7, 9, 10], // dorian
+      [0, 2, 4, 6, 7, 9, 11], // lydian
+    ];
+    const progs = [
+      [0, 5, 2, 6],
+      [0, 3, 6, 2],
+      [0, 6, 5, 4],
+    ];
+    const s = Math.abs(Math.floor(seed || 1)) >>> 0;
+    this._scale = {
+      rootMidi: roots[s % roots.length],
+      mode: modes[(s >>> 3) % modes.length],
+      prog: progs[(s >>> 5) % progs.length],
+      seedNorm: (s % 10000) * 0.01,
+    };
+  }
+
+  _scaleMidi(degree, octaveOffset = 0) {
+    const m = this._scale.mode;
+    const len = m.length;
+    const oct = Math.floor(degree / len) + octaveOffset;
+    const idx = ((degree % len) + len) % len;
+    return this._scale.rootMidi + m[idx] + oct * 12;
+  }
+
+  // Only the single blade-slice WAV is fetched (~12 MB instead of ~44 MB)
   _getActiveTrackKeys() {
-    const keys = new Set();
-    for (const cue of Object.values(this.cues)) {
-      if (!cue || !cue.track) continue;
-      if (cue.track === "toccataFugue") {
-        ["05", "10", "20", "40"].forEach(k => {
-          const fullKey = "toccataFugue" + k;
-          if (this.config.tracks[fullKey]) keys.add(fullKey);
-        });
-      } else if (this.config.tracks[cue.track]) {
-        keys.add(cue.track);
-      }
-    }
-    return Array.from(keys);
+    return Object.keys(this.config.tracks);
   }
 
-  // ── Create an HTMLAudioElement node without requiring an AudioContext ───────
-  _ensureNode(key) {
-    if (this.nodes[key]) return this.nodes[key];
-    const url = this.config.tracks[key];
-    if (!url) return null;
-    const audioEl = new Audio();
-    audioEl.loop = true;
-    audioEl.preload = "auto";
-    audioEl.crossOrigin = "anonymous";
-    audioEl.src = url;
-    const node = { audioEl, source: null, gain: null, blobUrl: null };
-    this.nodes[key] = node;
-    if (this.ctx && this.masterGain) {
-      this._connectNode(node);
-    }
-    return node;
-  }
-
-  _connectNode(node) {
-    if (!node || node.source || !this.ctx || !this.masterGain) return;
-    const source = this.ctx.createMediaElementSource(node.audioEl);
-    const gain   = this.ctx.createGain();
-    gain.gain.value = 0;
-    source.connect(gain);
-    gain.connect(this.masterGain);
-    node.source = source;
-    node.gain   = gain;
-  }
-
-  // ── Eagerly download all referenced audio tracks during initial page load ───
   preloadAll(onProgress) {
     if (this._preloadPromise) return this._preloadPromise;
     const keys = this._getActiveTrackKeys();
@@ -4617,49 +4678,25 @@ class MorphAudioEngine {
 
     const loadOne = async (key) => {
       const url = this.config.tracks[key];
-      const audioEl = new Audio();
-      audioEl.loop = true;
-      audioEl.preload = "auto";
-      let blobUrl = null;
       try {
         const res = await fetch(url);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const blob = await res.blob();
-        blobUrl = URL.createObjectURL(blob);
-        audioEl.src = blobUrl;
+        const raw = await res.arrayBuffer();
+        this._bladeRawBuf = raw;
+        const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        if (OfflineCtx) {
+          try {
+            const decCtx = new OfflineCtx(2, 1, 44100);
+            this.bladeBuffer = await decCtx.decodeAudioData(raw.slice(0));
+          } catch (_) {
+            // Will retry decoding inside _init() once AudioContext exists
+          }
+        }
+        this.nodes[key] = { key, url, bufferReady: !!this.bladeBuffer, blobUrl: "buffer:" + key };
       } catch (err) {
-        console.warn(`[MorphAudio] Failed to preload ${key}, falling back to streaming:`, err);
-        audioEl.crossOrigin = "anonymous";
-        audioEl.src = url;
+        console.warn(`[MorphAudio] Failed to preload ${key}; Stage II will use synthetic swish fallback:`, err);
+        this.nodes[key] = { key, url, bufferReady: false, blobUrl: null };
       }
-      if (this.nodes[key] && this.nodes[key].source) {
-        if (blobUrl) URL.revokeObjectURL(blobUrl);
-      } else {
-        this.nodes[key] = { audioEl, source: null, gain: null, blobUrl };
-        if (this.ctx && this.masterGain) this._connectNode(this.nodes[key]);
-      }
-
-      // Wait briefly for the browser to parse media headers / ready state
-      if (audioEl.readyState < 2) {
-        await new Promise((resolve) => {
-          let done = false;
-          const finish = () => {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
-            audioEl.removeEventListener("canplay", finish);
-            audioEl.removeEventListener("loadeddata", finish);
-            audioEl.removeEventListener("error", finish);
-            resolve();
-          };
-          const timer = setTimeout(finish, 1500);
-          audioEl.addEventListener("canplay", finish, { once: true });
-          audioEl.addEventListener("loadeddata", finish, { once: true });
-          audioEl.addEventListener("error", finish, { once: true });
-          audioEl.load();
-        });
-      }
-
       loaded += 1;
       if (typeof onProgress === "function") onProgress(loaded, total);
     };
@@ -4670,158 +4707,803 @@ class MorphAudioEngine {
     return this._preloadPromise;
   }
 
-  // ── Resolve virtual track names (speed-dependent BWV 565 variants) ──────────
-  _resolveTrack(name) {
-    return name === "toccataFugue" ? "toccataFugue" + this.speedKey : name;
+  // Seeded Mulberry32 PRNG (true white noise with zero periodic buzz)
+  _makePRNG(seed) {
+    let a = (seed >>> 0) || 1;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
   }
 
-  // ── Zoom speed picks which BWV 565 variant plays ────────────────────────────
-  setSpeedPreset(speed) {
-    const key = speed <= 0.5 ? "05" : speed <= 1.0 ? "10" : speed <= 2.0 ? "20" : "40";
-    if (key === this.speedKey) return;
-    this.speedKey = key;
-    if (!this.playing) return;
-    if (!this.activeTrack || !this.activeTrack.startsWith("toccataFugue")) return;
-
-    const outgoing = this.nodes[this.activeTrack];
-    const incoming = this._ensureNode(this._resolveTrack("toccataFugue"));
-    if (outgoing && incoming) {
-      const dur = incoming.audioEl.duration;
-      const pos = outgoing.audioEl.currentTime || 0;
-      incoming.audioEl.currentTime = Number.isFinite(dur) && dur > 0 ? pos % dur : 0;
-      incoming.audioEl.play().catch(() => {});
+  // Build Layer 1 procedural impulse response (silky warm cathedral hall reverb)
+  _createHallIR(ctx, duration = 2.6, decay = 2.6) {
+    const rate = ctx.sampleRate;
+    const len = Math.floor(rate * duration);
+    const ir = ctx.createBuffer(2, len, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const rand = this._makePRNG(0xA341316C ^ (ch * 0x9E3779B9));
+      const data = ir.getChannelData(ch);
+      let lp1 = 0, lp2 = 0, mean = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        // Soft onset fade-in (12ms) + smooth exponential tail
+        const fadeIn = Math.min(1.0, i / (rate * 0.012));
+        const env = fadeIn * Math.pow(1.0 - t, decay);
+        const white = rand() * 2.0 - 1.0;
+        // Two-pole warm smoothing so reverb tail is velvety, never hissy or buzzy
+        lp1 = lp1 * 0.72 + white * 0.28;
+        lp2 = lp2 * 0.72 + lp1 * 0.28;
+        const v = lp2 * env;
+        data[i] = v;
+        mean += v;
+      }
+      mean /= Math.max(1, len);
+      for (let i = 0; i < len; i++) data[i] -= mean;
     }
-    this.updatePhase(this._lastPhaseId, true, false, false);
+    return ir;
   }
 
-  // ── Lazy AudioContext init (must happen inside a user-gesture handler) ──────
+  // Build Layer 1 seamless 8s pink-noise buffer (DC-free, RMS-normalized, zero loop click)
+  _createPinkNoiseBuffer(ctx, duration = 8.0) {
+    const rate = ctx.sampleRate;
+    const len = Math.floor(rate * duration);
+    const xf = Math.floor(rate * 0.5);
+    const totalLen = len + xf;
+    const buf = ctx.createBuffer(2, len, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const rand = this._makePRNG(0x51F7D2A1 ^ (ch * 0x85EBCA6B));
+      const tmp = new Float32Array(totalLen);
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (let i = 0; i < totalLen; i++) {
+        const white = rand() * 2.0 - 1.0;
+        b0 = 0.99886 * b0 + white * 0.0555179;
+        b1 = 0.99332 * b1 + white * 0.0750759;
+        b2 = 0.96900 * b2 + white * 0.1538520;
+        b3 = 0.86650 * b3 + white * 0.3104856;
+        b4 = 0.55000 * b4 + white * 0.5329522;
+        b5 = -0.7616 * b5 - white * 0.0168980;
+        tmp[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+        b6 = white * 0.115926;
+      }
+      const out = buf.getChannelData(ch);
+      // Equal-power crossfade of tail into head (skip initial filter warm-up)
+      for (let i = 0; i < len; i++) out[i] = tmp[i + xf];
+      for (let i = 0; i < xf; i++) {
+        const a = (i / xf) * Math.PI * 0.5;
+        out[i] = tmp[len + i] * Math.cos(a) + tmp[i] * Math.sin(a);
+      }
+      // Remove DC offset and normalize RMS to ~0.28 so filtered noise matches organ loudness
+      let mean = 0;
+      for (let i = 0; i < len; i++) mean += out[i];
+      mean /= len;
+      let sumSq = 0;
+      for (let i = 0; i < len; i++) { out[i] -= mean; sumSq += out[i] * out[i]; }
+      const rms = Math.sqrt(sumSq / len) || 1;
+      const scale = Math.min(2.2, 0.28 / rms);
+      for (let i = 0; i < len; i++) out[i] = _aClamp(out[i] * scale, -0.95, 0.95);
+    }
+    return buf;
+  }
+
+  _createOrganWave(ctx) {
+    // Warm Diapason/Flute pipe spectrum: rich fundamental with soft upper rolloff (no sawtooth buzz)
+    const harmonics = [0, 1.0, 0.24, 0.08, 0.025, 0.008];
+    const real = new Float32Array(harmonics.length);
+    const imag = new Float32Array(harmonics.length);
+    for (let i = 1; i < harmonics.length; i++) imag[i] = harmonics[i];
+    return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+  }
+
+  _createFluteWave(ctx) {
+    // Pure warm Gedackt/Flute pipe for pedals, Stage II bed, Shepard shimmer & Alveoli
+    const harmonics = [0, 1.0, 0.14, 0.03];
+    const real = new Float32Array(harmonics.length);
+    const imag = new Float32Array(harmonics.length);
+    for (let i = 1; i < harmonics.length; i++) imag[i] = harmonics[i];
+    return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+  }
+
   _init() {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AudioCtx();
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0;
-      this.masterGain.connect(this.ctx.destination);
+    }
+    if (this._graphReady) return;
+    this._graphReady = true;
+
+    const ctx = this.ctx;
+    if (!this.bladeBuffer && this._bladeRawBuf) {
+      ctx.decodeAudioData(this._bladeRawBuf.slice(0))
+        .then(buf => {
+          this.bladeBuffer = buf;
+          if (this.nodes.bladeSlice) this.nodes.bladeSlice.bufferReady = true;
+        })
+        .catch(() => {});
     }
 
-    // Wire all preloaded audio elements into the Web Audio graph
-    for (const node of Object.values(this.nodes)) {
-      this._connectNode(node);
-    }
-    for (const key of this._getActiveTrackKeys()) {
-      this._ensureNode(key);
-    }
+    // Output safety chain: compressor + warm low shelf + master gain
+    this.sceneBus = ctx.createGain();
+    this.sceneBus.gain.value = 1.0;
+
+    this.compressor = ctx.createDynamicsCompressor();
+    this.compressor.threshold.value = -10;
+    this.compressor.knee.value = 24;
+    this.compressor.ratio.value = 2.0;
+    this.compressor.attack.value = 0.03;
+    this.compressor.release.value = 0.25;
+
+    const warmth = ctx.createBiquadFilter();
+    warmth.type = "lowshelf";
+    warmth.frequency.value = 150;
+    warmth.gain.value = 1.5;
+
+    this.masterGain = ctx.createGain();
+    this.masterGain.gain.value = 0;
+
+    this.sceneBus.connect(this.compressor);
+    this.compressor.connect(warmth);
+    warmth.connect(this.masterGain);
+    this.masterGain.connect(ctx.destination);
+
+    // Procedural hall reverb send (velvety low-passed tail)
+    const convolver = ctx.createConvolver();
+    convolver.buffer = this._createHallIR(ctx, 2.6, 2.6);
+    this.reverbBus = ctx.createGain();
+    this.reverbBus.gain.value = 0.28;
+    const revReturn = ctx.createGain();
+    revReturn.gain.value = 0.34;
+    this.reverbBus.connect(convolver);
+    convolver.connect(revReturn);
+    revReturn.connect(this.sceneBus);
+
+    // ── STAGE I: Warm Pipe-Organ & Recursive Fractal Voice Bank ──────────────
+    this.s1Bus = ctx.createGain();
+    this.s1Bus.gain.value = 0.65;
+    this.s1Swell = ctx.createBiquadFilter();
+    this.s1Swell.type = "lowpass";
+    this.s1Swell.frequency.value = 1200;
+    this.s1Swell.Q.value = 0.5;
+    this.s1Pan = ctx.createStereoPanner();
+    this.s1Bus.connect(this.s1Swell);
+    this.s1Swell.connect(this.s1Pan);
+    this.s1Pan.connect(this.sceneBus);
+    this.s1Pan.connect(this.reverbBus);
+
+    this.organWave = this._createOrganWave(ctx);
+    this.fluteWave = this._createFluteWave(ctx);
+
+    const makeOrganVoice = (freq, panVal = 0, detune = 0, useFlute = false) => {
+      const osc = ctx.createOscillator();
+      osc.setPeriodicWave(useFlute ? this.fluteWave : this.organWave);
+      osc.frequency.value = _aClamp(freq, AUDIO_BOUNDS.minFreq, AUDIO_BOUNDS.maxFreq);
+      osc.detune.value = detune;
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      const p = ctx.createStereoPanner();
+      p.pan.value = _aClamp(panVal, -0.85, 0.85);
+      osc.connect(g);
+      g.connect(p);
+      p.connect(this.s1Bus);
+      osc.start();
+      return { osc, gain: g, pan: p };
+    };
+
+    // Warm pedal (flute wave, floor >= 50 Hz) + Root principal pair
+    const pFreq = _aMidiHz(this._scaleMidi(0, -1));
+    this.pedalOsc = ctx.createOscillator();
+    this.pedalOsc.setPeriodicWave(this.fluteWave);
+    this.pedalOsc.frequency.value = pFreq;
+    this.pedalGain = ctx.createGain();
+    this.pedalGain.gain.value = 0.24;
+    this.pedalOsc.connect(this.pedalGain);
+    this.pedalGain.connect(this.s1Bus);
+    this.pedalOsc.start();
+
+    this.rootVoices = [
+      makeOrganVoice(_aMidiHz(this._scaleMidi(0, 0)), -0.18, -1.2),
+      makeOrganVoice(_aMidiHz(this._scaleMidi(0, 0)),  0.18,  1.2),
+    ];
+    // Tier 1 split voices (appear as N >= 1): third, fifth, octave
+    this.tier1Voices = [
+      makeOrganVoice(_aMidiHz(this._scaleMidi(2, 0)), -0.45, -1.0),
+      makeOrganVoice(_aMidiHz(this._scaleMidi(4, 0)),  0.00,  0.0),
+      makeOrganVoice(_aMidiHz(this._scaleMidi(7, 0)),  0.45,  1.0),
+    ];
+    // Tier 2 split voices (consonant upper octave, 10th, 12th — no semitone clash)
+    this.tier2Voices = [
+      makeOrganVoice(_aMidiHz(this._scaleMidi(7, 0)), -0.60, -1.4, true),
+      makeOrganVoice(_aMidiHz(this._scaleMidi(9, 0)),  0.18,  1.0, true),
+      makeOrganVoice(_aMidiHz(this._scaleMidi(11, 0)), 0.60,  1.4, true),
+    ];
+    // Shepard shimmer pair (soft flute wave, always stays smooth & non-buzzy)
+    this.shepardVoices = [
+      makeOrganVoice(293.66, -0.32, -0.8, true),
+      makeOrganVoice(587.33,  0.32,  0.8, true),
+    ];
+
+    // ── STAGE II: Smooth Warm Fifth Bed + Blade Swish Event Bus ──────────────
+    this.s2Bus = ctx.createGain();
+    this.s2Bus.gain.value = 0.0;
+    this.s2Pan = ctx.createStereoPanner();
+    this.s2Bus.connect(this.s2Pan);
+    this.s2Pan.connect(this.sceneBus);
+    this.s2Pan.connect(this.reverbBus);
+
+    this.s2BedOscA = ctx.createOscillator();
+    this.s2BedOscA.setPeriodicWave(this.fluteWave);
+    this.s2BedOscA.frequency.value = _aMidiHz(this._scaleMidi(0, -1));
+    this.s2BedOscB = ctx.createOscillator();
+    this.s2BedOscB.type = "sine";
+    this.s2BedOscB.frequency.value = _aMidiHz(this._scaleMidi(4, 0));
+    this.s2BedFilter = ctx.createBiquadFilter();
+    this.s2BedFilter.type = "lowpass";
+    this.s2BedFilter.frequency.value = 640;
+    this.s2BedFilter.Q.value = 0.5;
+    this.s2BedGain = ctx.createGain();
+    this.s2BedGain.gain.value = 0.24;
+    this.s2BedOscA.connect(this.s2BedFilter);
+    this.s2BedOscB.connect(this.s2BedFilter);
+    this.s2BedFilter.connect(this.s2BedGain);
+    this.s2BedGain.connect(this.s2Bus);
+    this.s2BedOscA.start();
+    this.s2BedOscB.start();
+
+    this.s2SwishBus = ctx.createGain();
+    this.s2SwishBus.gain.value = 0.92;
+    this.s2SwishBus.connect(this.s2Bus);
+
+    // ── STAGE III & PRELUDE: Continuous Pink-Noise Sculpted Primitives ───────
+    this.noiseBuf = this._createPinkNoiseBuffer(ctx, 8.0);
+    this.s3Bus = ctx.createGain();
+    this.s3Bus.gain.value = 0.0;
+    this.s3Pan = ctx.createStereoPanner();
+    this.s3Bus.connect(this.s3Pan);
+    this.s3Pan.connect(this.sceneBus);
+    this.s3Pan.connect(this.reverbBus);
+
+    const makeNoiseLoop = () => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      src.loop = true;
+      src.start();
+      return src;
+    };
+
+    // Ocean surf & breaker foam (Prelude 5b + Phases 10–11)
+    this.surfSrc = makeNoiseLoop();
+    this.surfLP = ctx.createBiquadFilter();
+    this.surfLP.type = "lowpass";
+    this.surfLP.frequency.value = 720;
+    this.surfLP.Q.value = 0.55;
+    this.surfGain = ctx.createGain();
+    this.surfGain.gain.value = 0;
+    this.surfSrc.connect(this.surfLP);
+    this.surfLP.connect(this.surfGain);
+    this.surfGain.connect(this.s3Bus);
+
+    this.foamBP = ctx.createBiquadFilter();
+    this.foamBP.type = "bandpass";
+    this.foamBP.frequency.value = 1500;
+    this.foamBP.Q.value = 0.55;
+    this.foamGain = ctx.createGain();
+    this.foamGain.gain.value = 0;
+    this.surfSrc.connect(this.foamBP);
+    this.foamBP.connect(this.foamGain);
+    this.foamGain.connect(this.s3Bus);
+
+    // Warm beach crowd murmur (Prelude 5b + Phase 12)
+    this.crowdSrc = makeNoiseLoop();
+    this.crowdBP = ctx.createBiquadFilter();
+    this.crowdBP.type = "bandpass";
+    this.crowdBP.frequency.value = 680;
+    this.crowdBP.Q.value = 0.55;
+    this.crowdGain = ctx.createGain();
+    this.crowdGain.gain.value = 0;
+    this.crowdSrc.connect(this.crowdBP);
+    this.crowdBP.connect(this.crowdGain);
+    this.crowdGain.connect(this.s3Bus);
+
+    // Gentle warm ocean-horizon drone during Coastal Prelude (eliminates silence before Einstein Hats)
+    this.prePadOscA = ctx.createOscillator();
+    this.prePadOscA.setPeriodicWave(this.fluteWave);
+    this.prePadOscA.frequency.value = _aMidiHz(this._scaleMidi(0, -1));
+    this.prePadOscB = ctx.createOscillator();
+    this.prePadOscB.type = "sine";
+    this.prePadOscB.frequency.value = _aMidiHz(this._scaleMidi(4, 0));
+    this.prePadLP = ctx.createBiquadFilter();
+    this.prePadLP.type = "lowpass";
+    this.prePadLP.frequency.value = 540;
+    this.prePadLP.Q.value = 0.5;
+    this.prePadGain = ctx.createGain();
+    this.prePadGain.gain.value = 0;
+    this.prePadOscA.connect(this.prePadLP);
+    this.prePadOscB.connect(this.prePadLP);
+    this.prePadLP.connect(this.prePadGain);
+    this.prePadGain.connect(this.s3Bus);
+    this.prePadOscA.start();
+    this.prePadOscB.start();
+
+    // Intimate cranial / organic warm hum (Phase 13 + gentle bed under Phase 14)
+    this.headOsc = ctx.createOscillator();
+    this.headOsc.type = "sine";
+    this.headOsc.frequency.value = _aClamp(_aMidiHz(this._scaleMidi(0, -1)), 65, 160);
+    this.headHarm = ctx.createOscillator();
+    this.headHarm.setPeriodicWave(this.fluteWave);
+    this.headHarm.frequency.value = _aClamp(this.headOsc.frequency.value * 1.5, 100, 320);
+    this.headLP = ctx.createBiquadFilter();
+    this.headLP.type = "lowpass";
+    this.headLP.frequency.value = 340;
+    this.headLP.Q.value = 0.5;
+    this.headGain = ctx.createGain();
+    this.headGain.gain.value = 0;
+    this.headOsc.connect(this.headLP);
+    this.headHarm.connect(this.headLP);
+    this.headLP.connect(this.headGain);
+    this.headGain.connect(this.s3Bus);
+    this.headOsc.start();
+    this.headHarm.start();
+
+    // Tidal airway breath (Phase 15 — synced to shader sin(uTime * 1.6))
+    this.breathSrc = makeNoiseLoop();
+    this.breathBP = ctx.createBiquadFilter();
+    this.breathBP.type = "bandpass";
+    this.breathBP.frequency.value = 640;
+    this.breathBP.Q.value = 0.5;
+    this.breathGain = ctx.createGain();
+    this.breathGain.gain.value = 0;
+    this.breathSrc.connect(this.breathBP);
+    this.breathBP.connect(this.breathGain);
+    this.breathGain.connect(this.s3Bus);
+
+    // Alveoli warm harmonic glow (Phase 16)
+    this.alvOscA = ctx.createOscillator();
+    this.alvOscA.setPeriodicWave(this.fluteWave);
+    this.alvOscA.frequency.value = _aMidiHz(this._scaleMidi(0, 1));
+    this.alvOscB = ctx.createOscillator();
+    this.alvOscB.type = "sine";
+    this.alvOscB.frequency.value = _aMidiHz(this._scaleMidi(4, 1));
+    this.alvGain = ctx.createGain();
+    this.alvGain.gain.value = 0;
+    this.alvOscA.connect(this.alvGain);
+    this.alvOscB.connect(this.alvGain);
+    this.alvGain.connect(this.s3Bus);
+    this.alvOscA.start();
+    this.alvOscB.start();
   }
 
-  // ── User clicks the toggle button: preference only, never starts playback ──
+  _resolveTrack(name) { return name || "bladeSlice"; }
+
+  setSpeedPreset(speed) {
+    this.speedKey = speed <= 0.5 ? "05" : speed <= 1.0 ? "10" : speed <= 2.0 ? "20" : "40";
+  }
+
   setWanted(wantAudio) {
     this.wanted = wantAudio;
     if (!this.wanted && this.playing) this._fadeOut();
     return this.wanted;
   }
 
-  // ── Called by autoCruise start / wheel / drag: start audio immediately ──────
   notifyActivity(phaseId, keepAlive = false) {
     if (!this.wanted) return;
     this._init();
-    this._clearPauseTimer();
     if (this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
     }
-
     if (!this.playing) {
       this.playing = true;
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
       this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
-      // Short 50ms anti-click ramp so music kicks in immediately on Play
+      // Fast 50ms anti-click ramp so procedural audio starts immediately on Play
       this.masterGain.gain.linearRampToValueAtTime(this.config.masterVolume, now + 0.05);
-      this.updatePhase(phaseId, true, false, true, true);
+      this._lastPhaseId = phaseId || 1;
+      if (typeof state !== "undefined") {
+        this.update(state, this._lastPhaseId, performance.now(), true);
+      }
     }
-
     if (keepAlive) { this._clearIdleTimer(); }
     else           { this._resetIdleTimer(); }
   }
 
-  // ── Called when user jumps directly to a phase (button/scrubber) ───────────
-  //    Seeks the target track to its cue point so the right musical moment plays.
   seekToPhase(phaseId) {
-    const cue = this.cues[phaseId] || this.cues[1];
-    const targetTrack = this._resolveTrack(cue.track);
-    const node = this._ensureNode(targetTrack);
-    if (cue.cuePoint !== null && node) {
-      node.audioEl.currentTime = cue.cuePoint;
+    this._lastPhaseId = phaseId || 1;
+    if (this.playing && typeof state !== "undefined") {
+      this.update(state, this._lastPhaseId, performance.now(), true);
     }
-    if (this.playing) this.updatePhase(phaseId, true, true);
   }
 
-  // ── Called by autoCruise stop ─────────────────────────────────────────────
   notifyStop() { this._fadeOut(); }
 
-  // ── Called every frame from updateHUDReadouts ─────────────────────────────
-  //    isJump=true means the user clicked a phase button (cuePoint seek applies)
-  //    immediate=true snaps gains directly (used on initial Play start)
-  updatePhase(phaseId, force = false, isJump = false, seekCue = true, immediate = false) {
-    if (!this.playing || !this.ctx) return;
+  // Kept for backwards compatibility with updateHUDReadouts()
+  updatePhase(phaseId) {
+    this._lastPhaseId = phaseId || 1;
+  }
 
-    const cue = this.cues[phaseId] || this.cues[1];
-    const targetTrack   = this._resolveTrack(cue.track);
-    const isTrackChange = targetTrack !== this.activeTrack;
+  // Trigger a soft harmonic spark (Phase 14 neural network)
+  _triggerSpark(panBase, complexity, nowSec) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const degChoices = [0, 2, 4, 5, 7, 9, 11];
+    const deg = degChoices[Math.floor(_aHash1(nowSec * 3.7, this._scale.seedNorm) * degChoices.length)];
+    const oct = _aHash1(nowSec * 5.3, this._scale.seedNorm + 7.1) > 0.45 ? 1 : 2;
+    const freq = _aClamp(_aMidiHz(this._scaleMidi(deg, oct)), 260, 1960);
 
-    // Skip if nothing changed
-    if (!isTrackChange && phaseId === this._lastPhaseId && !force) return;
+    const osc = ctx.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(freq, nowSec);
+    const g = ctx.createGain();
+    const peak = _aClamp(0.14 + 0.08 * _aClamp(complexity, 0.4, 1.8), 0.12, 0.24);
+    g.gain.setValueAtTime(0.0001, nowSec);
+    g.gain.linearRampToValueAtTime(peak, nowSec + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, nowSec + 0.55);
+    const p = ctx.createStereoPanner();
+    p.pan.value = _aClamp(panBase + (_aHash1(nowSec * 11.1, 2.3) - 0.5) * 1.1, -0.85, 0.85);
+    osc.connect(g);
+    g.connect(p);
+    p.connect(this.s3Bus);
+    osc.start(nowSec);
+    osc.stop(nowSec + 0.62);
+  }
 
-    const incoming = this._ensureNode(targetTrack);
-    const now  = this.ctx.currentTime;
-    const fade = this.config.crossfadeSec;
+  // Trigger a soft audible dual heartbeat / capillary pulse (Phases 13 & 16)
+  _triggerPulse(strength, nowSec, brightness = 0.0) {
+    const ctx = this.ctx;
+    if (!ctx || strength <= 0.02) return;
+    const baseHz = _aClamp(72 + brightness * 24, AUDIO_BOUNDS.minFreq, 120);
+    const fireBeat = (delay, amp) => {
+      const t0 = nowSec + delay;
+      const osc = ctx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(baseHz * 1.25, t0);
+      osc.frequency.exponentialRampToValueAtTime(baseHz, t0 + 0.09);
+      const g = ctx.createGain();
+      const peak = _aClamp(amp * strength, 0.05, 0.30);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(peak, t0 + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+      osc.connect(g);
+      g.connect(this.s3Bus);
+      osc.start(t0);
+      osc.stop(t0 + 0.25);
+    };
+    fireBeat(0.0, 0.28);
+    fireBeat(0.24, 0.19);
+  }
 
-    // Seek the incoming track when:
-    //  • it's a different track (always seek so we start at a musical moment)
-    //  • OR it's the same track but the user jumped (not sequential scrolling)
-    if (seekCue && cue.cuePoint !== null && (isTrackChange || isJump) && incoming) {
-      try { incoming.audioEl.currentTime = cue.cuePoint; } catch (_) {}
+  // Event-triggered fractal blade swish (Layer 2, Rule 3 — synced to Life flips)
+  onLifeFlip(flips, zoomZ, viewZoom = 1.0, panX = 0.0) {
+    if (!this.playing || !this.wanted || !this.ctx || flips <= 0) return;
+    const nowMs = performance.now();
+    if (nowMs - this._lastFlipAudioMs < 140) return;
+    const s2w = this._lastDiag.stageWeights.s2 || 0;
+    if (s2w < 0.08) return;
+    this._lastFlipAudioMs = nowMs;
+
+    const ctx = this.ctx;
+    const nowSec = ctx.currentTime;
+    const intensity = _aClamp(flips / 36.0, 0.0, 1.0);
+    const baseGain = _aClamp(
+      AUDIO_BOUNDS.minSwishGain + (AUDIO_BOUNDS.maxSwishGain - AUDIO_BOUNDS.minSwishGain) * intensity,
+      AUDIO_BOUNDS.minSwishGain,
+      AUDIO_BOUNDS.maxSwishGain
+    ) * s2w;
+    const speedFactor = (typeof state !== "undefined") ? _aClamp(state.cruiseSpeed, 0.45, 2.2) : 1.0;
+    const zoomFactor = _aClamp(1.0 + 0.16 * Math.log2(Math.max(viewZoom, 1.0)), 0.75, 1.75);
+    const baseRate = _aClamp(speedFactor * zoomFactor * 0.85, AUDIO_BOUNDS.minRate, AUDIO_BOUNDS.maxRate);
+
+    // Multi-speed fractal copies: main + deep 0.5× + upper 1.5× when zoomed or dense
+    const copies = [{ mult: 1.0, gainScale: 1.0, panOffset: 0.0 }];
+    if (viewZoom >= 1.25 || zoomZ >= 407.5) {
+      copies.push({ mult: 0.55, gainScale: 0.52, panOffset: -0.28 });
     }
-    if (incoming) {
-      incoming.audioEl.play().catch(() => {});
+    if (viewZoom >= 2.2 || flips >= 18) {
+      copies.push({ mult: 1.50, gainScale: 0.38, panOffset: 0.28 });
     }
 
-    // Apply gains: instant snap on initial start, smooth crossfade on phase transitions
-    for (const [key, { gain }] of Object.entries(this.nodes)) {
-      if (!gain) continue;
-      gain.gain.cancelScheduledValues(now);
-      if (immediate) {
-        gain.gain.setValueAtTime(key === targetTrack ? 1.0 : 0.0, now);
-      } else {
-        gain.gain.setValueAtTime(gain.gain.value, now);
-        gain.gain.linearRampToValueAtTime(key === targetTrack ? 1.0 : 0.0, now + fade);
+    const norm = Math.sqrt(copies.length);
+    const offset = this.config.bladeOffsets[this._bladeOffsetIdx % this.config.bladeOffsets.length];
+    this._bladeOffsetIdx++;
+
+    for (let i = 0; i < copies.length; i++) {
+      const c = copies[i];
+      const rate = _aClamp(baseRate * c.mult, AUDIO_BOUNDS.minRate, AUDIO_BOUNDS.maxRate);
+      const gainVal = _aClamp((baseGain * c.gainScale) / norm, 0.06, 0.75);
+      const dur = _aClamp(0.46 / Math.sqrt(rate), 0.26, 0.95);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, nowSec);
+      env.gain.linearRampToValueAtTime(gainVal, nowSec + 0.022);
+      env.gain.exponentialRampToValueAtTime(0.0001, nowSec + dur);
+
+      const p = ctx.createStereoPanner();
+      p.pan.value = _aClamp(panX * 0.65 + c.panOffset, -0.85, 0.85);
+      env.connect(p);
+      p.connect(this.s2SwishBus);
+
+      if (this.bladeBuffer) {
+        const src = ctx.createBufferSource();
+        src.buffer = this.bladeBuffer;
+        src.playbackRate.value = rate;
+        const safeOffset = offset % Math.max(0.5, this.bladeBuffer.duration - 1.2);
+        src.connect(env);
+        src.start(nowSec, safeOffset, dur * rate + 0.08);
+      } else if (this.noiseBuf) {
+        // Synthetic blade-swish fallback if WAV failed to load
+        const src = ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(_aClamp(1400 * rate, AUDIO_BOUNDS.minCutoff, AUDIO_BOUNDS.maxCutoff), nowSec);
+        bp.frequency.exponentialRampToValueAtTime(_aClamp(520 * rate, AUDIO_BOUNDS.minCutoff, 3200), nowSec + dur);
+        bp.Q.value = 3.2;
+        src.connect(bp);
+        bp.connect(env);
+        src.start(nowSec, 0, dur + 0.05);
       }
     }
 
-    this.activeTrack  = targetTrack;
-    this._lastPhaseId = phaseId;
+    this._lastDiag.lastSwishGain = Number(baseGain.toFixed(3));
+    this._lastDiag.lastSwishRate = Number(baseRate.toFixed(3));
   }
 
-  // ── Internal helpers ─────────────────────────────────────────────────────
+  // Trigger scaled blade swish on manual zoom inside Stage II
+  onManualZoom(zoomRatio, zoomZ, viewZoom, panX) {
+    if (!this.playing || !this.wanted || zoomZ < 296.0 || zoomZ > 716.0) return;
+    const nowMs = performance.now();
+    if (nowMs - this._lastZoomSwishMs < 210) return;
+    this._lastZoomSwishMs = nowMs;
+    const pseudoFlips = Math.round(_aClamp(Math.abs(Math.log2(Math.max(zoomRatio, 0.2))) * 24, 6, 30));
+    this.onLifeFlip(pseudoFlips, zoomZ, viewZoom, panX);
+  }
+
+  // Layer 3: continuous frame-driven morph across all 16 phases + Prelude 5b
+  update(appState, activePhaseId, nowMs, immediate = false) {
+    if (!this.playing || !this.ctx || !this._graphReady || !appState) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const tau = immediate ? 0.012 : 0.075;
+    const dtSec = this._lastUpdateMs > 0 ? Math.min(0.1, (nowMs - this._lastUpdateMs) * 0.001) : 0.016;
+    this._lastUpdateMs = nowMs;
+
+    if (appState.seed !== this._seed) {
+      this._seed = appState.seed;
+      this._rebuildScale(this._seed);
+    }
+
+    const z = appState.zoomZ;
+    const vz = Math.max(0.5, appState.viewZoom || 1.0);
+    const comp = _aClamp(appState.complexity || 1.0, 0.4, 2.0);
+    const spd = _aClamp(appState.cruiseSpeed || 1.0, 0.25, 4.0);
+    const dir = appState.cruiseDir < 0 ? -1 : 1;
+    const panX = _aClamp(appState.panX || 0.0, -1.0, 1.0);
+    const panY = _aClamp(appState.panY || 0.0, -1.0, 1.0);
+    const uTimeSec = (nowMs - (appState.startTime || nowMs)) * 0.001;
+
+    // ── Normalized stage weights (sum always equals 1.0 -> zero dead zones) ──
+    const wPreIn  = _aSmooth(166.0, 196.0, z);
+    const wPreOut = 1.0 - _aSmooth(296.0, 324.0, z);
+    const wS2In   = _aSmooth(296.0, 324.0, z);
+    const wS2Out  = 1.0 - _aSmooth(686.0, 716.0, z);
+    const wS3In   = _aSmooth(686.0, 716.0, z);
+
+    let ws1 = 1.0 - wPreIn;
+    let wpre = wPreIn * wPreOut;
+    let ws2 = wS2In * wS2Out;
+    let ws3 = wS3In;
+    const wSum = Math.max(1e-5, ws1 + wpre + ws2 + ws3);
+    ws1 /= wSum; wpre /= wSum; ws2 /= wSum; ws3 /= wSum;
+
+    // ── Rule 2: Multi-speed continuous chord progression ─────────────────────
+    this._chordPhase += dtSec * (0.14 * spd) * dir;
+    const chordIdx = ((Math.floor(this._chordPhase) % this._scale.prog.length) + this._scale.prog.length) % this._scale.prog.length;
+    const chordDeg = this._scale.prog[chordIdx];
+
+    // ── Stage I: Rule 1 voice-splitting organ fractal (Z = 0..180) ───────────
+    const scene1Z = Math.min(z, 180.0);
+    const recLevel = _aClamp(scene1Z * 0.42 * comp, 0.0, 8.0) + Math.log2(Math.max(vz, 1.0)) * 1.4;
+    const wPyr    = _aSmooth(30.0, 52.0, scene1Z);
+    const wMenger = _aSmooth(70.0, 95.0, scene1Z);
+    const wBulb   = _aSmooth(110.0, 138.0, scene1Z);
+    const wBridge = _aSmooth(150.0, 178.0, scene1Z);
+
+    // Menger orthogonal 3× gentle rhythmic pulse gate (keeps floor >= 0.72 so smooth)
+    const mengerGate = 1.0 - wMenger * (1.0 - wBulb) * (0.24 * (0.5 + 0.5 * Math.sin(uTimeSec * 3.0 * spd)));
+    // Subtle Mandelbulb choir chorus (kept tight so it shimmers, never buzzes)
+    const bulbSpread = wBulb * (1.0 - wBridge) * (1.2 + 0.16 * (appState.bulbPower || 8.0));
+
+    // RMS-compensated split tier gains
+    const t1Amt = _aSmooth(0.3, 2.5, recLevel) * (1.0 - 0.35 * wBridge);
+    const t2Amt = _aSmooth(2.0, 6.2, recLevel) * (1.0 - 0.55 * wBridge);
+    const activeVoices = 2 + 3 * t1Amt + 3 * t2Amt;
+    const rmsNorm = 1.0 / Math.sqrt(Math.max(1.0, activeVoices * 0.65));
+
+    const pFreq = _aClamp(_aMidiHz(this._scaleMidi(chordDeg, -1)), AUDIO_BOUNDS.minFreq, 130.0);
+    this.pedalOsc.frequency.setTargetAtTime(pFreq, now, 0.18);
+    this.pedalGain.gain.setTargetAtTime(_aClamp(0.24 * (0.85 + 0.15 * wPyr), 0.18, 0.32), now, tau);
+
+    const setOrganVoice = (v, midi, gainVal, panVal, detuneVal) => {
+      const f = _aClamp(_aMidiHz(midi), AUDIO_BOUNDS.minFreq, AUDIO_BOUNDS.maxFreq);
+      v.osc.frequency.setTargetAtTime(f, now, 0.16);
+      v.gain.gain.setTargetAtTime(_aClamp(gainVal, 0.0, 0.38), now, tau);
+      v.pan.pan.setTargetAtTime(_aClamp(panVal, -0.85, 0.85), now, tau);
+      v.osc.detune.setTargetAtTime(detuneVal, now, 0.16);
+      return f;
+    };
+
+    const spread = 1.0 + 0.35 * wPyr;
+    const freqs = [pFreq];
+    freqs.push(setOrganVoice(this.rootVoices[0], this._scaleMidi(chordDeg, 0), 0.28 * rmsNorm * mengerGate, -0.18 * spread, -1.2 - bulbSpread * 0.5));
+    freqs.push(setOrganVoice(this.rootVoices[1], this._scaleMidi(chordDeg, 0), 0.28 * rmsNorm * mengerGate,  0.18 * spread,  1.2 + bulbSpread * 0.5));
+
+    const t1Degs = [chordDeg + 2, chordDeg + 4, chordDeg + 7];
+    const t1Pans = [-0.45, 0.0, 0.45];
+    for (let i = 0; i < 3; i++) {
+      freqs.push(setOrganVoice(
+        this.tier1Voices[i],
+        this._scaleMidi(t1Degs[i], 0),
+        0.22 * t1Amt * rmsNorm * mengerGate,
+        t1Pans[i] * spread,
+        (i - 1) * (0.9 + bulbSpread * 0.4)
+      ));
+    }
+    // Consonant open upper voicing (octave, 10th, 12th — zero semitone clash/buzz)
+    const t2Degs = [chordDeg + 7, chordDeg + 9, chordDeg + 11];
+    const t2Pans = [-0.60, 0.18, 0.60];
+    for (let i = 0; i < 3; i++) {
+      freqs.push(setOrganVoice(
+        this.tier2Voices[i],
+        this._scaleMidi(t2Degs[i], 0),
+        0.16 * t2Amt * rmsNorm * mengerGate,
+        t2Pans[i],
+        (i - 1) * (1.1 + bulbSpread * 0.4)
+      ));
+    }
+
+    // Shepard zoom shimmer (soft warm flute octaves, smooth non-buzzy climb)
+    const shepPhase = ((Math.log2(vz) * 0.5 + scene1Z * 0.008) % 1.0 + 1.0) % 1.0;
+    const shepFreqA = _aClamp(146.83 * Math.pow(2.0, shepPhase * 2.0), 130.0, 2080.0);
+    const shepPhaseB = (shepPhase + 0.5) % 1.0;
+    const shepFreqB = _aClamp(146.83 * Math.pow(2.0, shepPhaseB * 2.0), 130.0, 2080.0);
+    const shepEnvA = Math.pow(Math.sin(shepPhase * Math.PI), 2);
+    const shepEnvB = Math.pow(Math.sin(shepPhaseB * Math.PI), 2);
+    const shepAmt = (0.06 + 0.09 * wBulb + 0.07 * _aClamp(Math.log2(vz) / 4.0, 0, 1)) * (1.0 - 0.5 * wBridge);
+    this.shepardVoices[0].osc.frequency.setTargetAtTime(shepFreqA, now, 0.12);
+    this.shepardVoices[0].gain.gain.setTargetAtTime(shepAmt * shepEnvA, now, tau);
+    this.shepardVoices[1].osc.frequency.setTargetAtTime(shepFreqB, now, 0.12);
+    this.shepardVoices[1].gain.gain.setTargetAtTime(shepAmt * shepEnvB, now, tau);
+    freqs.push(shepFreqA, shepFreqB);
+
+    const s1Cutoff = _aClamp(
+      (680 + 920 * _aClamp(recLevel / 6.0, 0, 1) + 480 * wBulb + 320 * Math.log2(vz)) * (1.0 + 0.22 * panY),
+      AUDIO_BOUNDS.minCutoff,
+      2800.0
+    );
+    this.s1Swell.frequency.setTargetAtTime(s1Cutoff, now, tau);
+    this.s1Pan.pan.setTargetAtTime(_aClamp(panX * 0.55, -0.75, 0.75), now, tau);
+    this.s1Bus.gain.setTargetAtTime(_aClamp(Math.sqrt(ws1) * 0.68, 0.0, 0.75), now, tau);
+
+    // ── Stage II: Smooth warm fifth flute bed beneath event-triggered blade swish ─────
+    const s2BridgeFreq = _aClamp(_aMidiHz(this._scaleMidi(chordDeg, -1)) * (1.0 + 0.008 * _aFbm1(uTimeSec * 0.2, this._scale.seedNorm)), AUDIO_BOUNDS.minFreq, 180.0);
+    const s2FifthFreq = _aClamp(s2BridgeFreq * 1.5, 100.0, 360.0);
+    const s2City = _aSmooth(505.0, 602.5, z) * (1.0 - _aSmooth(602.5, 700.0, z));
+    const s2Cutoff = _aClamp((480 + 520 * s2City + 200 * Math.log2(vz)) * (1.0 + 0.22 * panY), AUDIO_BOUNDS.minCutoff, 1800.0);
+    this.s2BedOscA.frequency.setTargetAtTime(s2BridgeFreq, now, 0.16);
+    this.s2BedOscB.frequency.setTargetAtTime(s2FifthFreq, now, 0.16);
+    this.s2BedFilter.frequency.setTargetAtTime(s2Cutoff, now, tau);
+    const s2BedLevel = _aClamp(0.28 + 0.08 * s2City, 0.24, 0.38);
+    this.s2BedGain.gain.setTargetAtTime(s2BedLevel, now, tau);
+    this.s2Pan.pan.setTargetAtTime(_aClamp(panX * 0.55, -0.75, 0.75), now, tau);
+    this.s2Bus.gain.setTargetAtTime(_aClamp(Math.sqrt(ws2) * 0.90, 0.0, 1.0), now, tau);
+
+    // ── Stage III + Coastal Prelude 5b: level-matched fBm-drifted organic layers ───
+    const surfDrift = _aFbm1(uTimeSec * 0.28 * Math.sqrt(spd), this._scale.seedNorm + 1.1, 3);
+    const foamDrift = _aFbm1(uTimeSec * 0.42 * Math.sqrt(spd), this._scale.seedNorm + 4.7, 3);
+    const crowdDrift = _aFbm1(uTimeSec * 0.35, this._scale.seedNorm + 9.2, 2);
+
+    const wCoast = (wpre > 0.01 ? wpre : 0) + ws3 * (1.0 - _aSmooth(830.0, 885.0, z));
+    const wBeach = ws3 * _aSmooth(745.0, 785.0, z) * (1.0 - _aSmooth(855.0, 900.0, z));
+    const wCrowd = wpre * 0.65 + ws3 * _aSmooth(815.0, 855.0, z) * (1.0 - _aSmooth(900.0, 945.0, z));
+    const wHead  = ws3 * _aSmooth(890.0, 925.0, z) * (1.0 - _aSmooth(965.0, 1005.0, z));
+    const wBrain = ws3 * _aSmooth(955.0, 985.0, z) * (1.0 - _aSmooth(1030.0, 1065.0, z));
+    const wLungs = ws3 * _aSmooth(1020.0, 1050.0, z) * (1.0 - _aSmooth(1092.0, 1122.0, z));
+    const wAlv   = ws3 * _aSmooth(1085.0, 1115.0, z);
+
+    const surfCut = _aClamp(520 + surfDrift * 780 + wBeach * 320 + panY * 140, AUDIO_BOUNDS.minCutoff, 2400.0);
+    const foamCut = _aClamp(1100 + foamDrift * 1200, 700.0, 3200.0);
+    const crowdCut = _aClamp(480 + crowdDrift * 420, 320.0, 1400.0);
+
+    this.surfLP.frequency.setTargetAtTime(surfCut, now, tau);
+    this.surfGain.gain.setTargetAtTime(_aClamp(wCoast * (0.58 + 0.28 * surfDrift), 0.0, 0.85), now, tau);
+    this.foamBP.frequency.setTargetAtTime(foamCut, now, tau);
+    this.foamGain.gain.setTargetAtTime(_aClamp((wCoast * 0.60 + wBeach * 0.80) * (0.30 + 0.24 * foamDrift), 0.0, 0.65), now, tau);
+    this.crowdBP.frequency.setTargetAtTime(crowdCut, now, tau);
+    this.crowdGain.gain.setTargetAtTime(_aClamp(wCrowd * (0.72 + 0.30 * crowdDrift), 0.0, 1.05), now, tau);
+
+    // Warm horizon pad bridges Phase 5 -> Coastal Prelude 5b -> Stage II (calibrated to match Stage I RMS)
+    this.prePadOscA.frequency.setTargetAtTime(_aClamp(_aMidiHz(this._scaleMidi(chordDeg, -1)), AUDIO_BOUNDS.minFreq, 160), now, 0.2);
+    this.prePadOscB.frequency.setTargetAtTime(_aClamp(_aMidiHz(this._scaleMidi(chordDeg + 4, 0)), 140, 360), now, 0.2);
+    this.prePadGain.gain.setTargetAtTime(_aClamp(wpre * 0.10, 0.0, 0.14), now, tau);
+
+    // Balanced warm tissue hum (Phase 13 + soft bed under Phase 14 neural sparks)
+    this.headGain.gain.setTargetAtTime(_aClamp(Math.max(wHead * 0.13, wBrain * 0.11), 0.0, 0.18), now, tau);
+
+    // Phase 15 Lungs — LOCKED directly to shader's sin(uTime * 1.6) tidal cycle!
+    // Boosted to compensate for bandpass attenuation so inhale/exhale stays clearly audible.
+    const breathWave = 0.5 + 0.5 * Math.sin(uTimeSec * 1.6);
+    const breathCut = _aClamp(380 + breathWave * 880, AUDIO_BOUNDS.minCutoff, 1800.0);
+    this.breathBP.frequency.setTargetAtTime(breathCut, now, 0.06);
+    this.breathGain.gain.setTargetAtTime(_aClamp(wLungs * (0.95 + 0.90 * breathWave), 0.0, 1.85), now, 0.06);
+
+    // Phase 16 Alveoli warm harmonic shimmer (calibrated to match surrounding phases)
+    this.alvOscA.frequency.setTargetAtTime(_aClamp(_aMidiHz(this._scaleMidi(chordDeg, 1)), 220, 1200), now, 0.15);
+    this.alvOscB.frequency.setTargetAtTime(_aClamp(_aMidiHz(this._scaleMidi(chordDeg + 4, 1)), 300, 1800), now, 0.15);
+    this.alvGain.gain.setTargetAtTime(_aClamp(wAlv * (0.14 + 0.06 * breathWave), 0.0, 0.22), now, tau);
+
+    // Stage III event layers: synaptic sparks (Phase 14) + heartbeat/capillary pulse (Phases 13 & 16)
+    if (wBrain > 0.12) {
+      const sparkGap = _aClamp(420 / (spd * Math.sqrt(comp)), 160, 750);
+      if (nowMs - this._lastSparkMs >= sparkGap) {
+        this._lastSparkMs = nowMs;
+        this._triggerSpark(panX * 0.45, comp, now);
+      }
+    }
+    const pulseWeight = Math.max(wHead * 0.85, wAlv);
+    if (pulseWeight > 0.15) {
+      const pulseGap = _aClamp(1050 / Math.max(0.65, Math.sqrt(spd)), 620, 1450);
+      if (nowMs - this._lastPulseMs >= pulseGap) {
+        this._lastPulseMs = nowMs;
+        this._triggerPulse(pulseWeight, now, wAlv);
+      }
+    }
+
+    const s3Total = _aClamp(wpre + ws3, 0.0, 1.0);
+    this.s3Pan.pan.setTargetAtTime(_aClamp(panX * 0.55, -0.75, 0.75), now, tau);
+    this.s3Bus.gain.setTargetAtTime(_aClamp(Math.sqrt(s3Total), 0.0, 1.0), now, tau);
+
+    // Dynamic cathedral hall reverb depth (bright/tight in Stage II, deep in Stages I & III)
+    const revAmt = _aClamp(0.32 * ws1 + 0.18 * ws2 + 0.36 * (ws3 + wpre) - 0.14 * wBridge, 0.12, 0.45);
+    this.reverbBus.gain.setTargetAtTime(revAmt, now, tau);
+
+    // Store diagnostics for audibility verification
+    this._lastDiag = {
+      stageWeights: {
+        s1: Number(ws1.toFixed(3)),
+        pre: Number(wpre.toFixed(3)),
+        s2: Number(ws2.toFixed(3)),
+        s3: Number(ws3.toFixed(3)),
+      },
+      frequencies: freqs.map(f => Number(f.toFixed(1))),
+      cutoffs: [
+        Number(s1Cutoff.toFixed(1)),
+        Number(s2Cutoff.toFixed(1)),
+        Number(surfCut.toFixed(1)),
+        Number(foamCut.toFixed(1)),
+        Number(crowdCut.toFixed(1)),
+        Number(breathCut.toFixed(1)),
+      ],
+      masterGain: Number(this.config.masterVolume.toFixed(3)),
+      stage1Gain: Number((ws1 * 0.68).toFixed(3)),
+      stage2BedGain: Number((ws2 * s2BedLevel).toFixed(3)),
+      stage3Gain: Number(s3Total.toFixed(3)),
+      lastSwishGain: this._lastDiag.lastSwishGain,
+      lastSwishRate: this._lastDiag.lastSwishRate,
+      recLevel: Number(recLevel.toFixed(2)),
+    };
+  }
+
+  getDiagnostics() { return this._lastDiag; }
+
   _fadeOut() {
     if (!this.ctx || !this.playing) return;
     const now = this.ctx.currentTime;
     this.masterGain.gain.cancelScheduledValues(now);
     this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
-    this.masterGain.gain.linearRampToValueAtTime(0, now + 0.8);
-    this.playing      = false;
-    this.activeTrack  = null;
-    this._lastPhaseId = null;
-    this._clearPauseTimer();
-    this._pauseTimer = setTimeout(() => {
-      if (this.playing) return;
-      for (const { audioEl } of Object.values(this.nodes)) {
-        try { audioEl.pause(); } catch (_) {}
-      }
-    }, 850);
-  }
-
-  _clearPauseTimer() {
-    if (this._pauseTimer) { clearTimeout(this._pauseTimer); this._pauseTimer = null; }
+    this.masterGain.gain.linearRampToValueAtTime(0, now + 0.35);
+    this.playing = false;
+    this.activeTrack = null;
   }
 
   _resetIdleTimer() {
@@ -4834,7 +5516,7 @@ class MorphAudioEngine {
   }
 }
 
-const morphAudio = new MorphAudioEngine(PHASE_AUDIO_CONFIG, PHASE_AUDIO_CUES);
+const morphAudio = new ProceduralMorphAudioEngine(PHASE_AUDIO_CONFIG, PHASE_AUDIO_CUES);
 const audioBtn   = document.getElementById("audio-toggle");
 
 // Button is a preference toggle only — it never triggers playback directly
@@ -4939,6 +5621,9 @@ audioBtn.addEventListener("click", () => {
             renderStage2EinsteinCanvas(tileZ, now);
 
             updateHUDReadouts();
+            if (typeof morphAudio !== 'undefined' && typeof morphAudio.update === 'function') {
+                morphAudio.update(state, window.currentMorphPhase || 1, now);
+            }
         requestAnimationFrame(renderLoop);
         }
 

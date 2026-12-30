@@ -50,9 +50,10 @@ async def verify_environment_buttons(page, env_name, target_url, errors):
             t('audio.loadingProgress') !== 'audio.loadingProgress'
         ),
     })""")
+    expected_track_count = 1 if env_name == "Development" else 6
     if (
         set(preload_info["expected"]).issubset(set(preload_info["keys"]))
-        and len(preload_info["expected"]) == 6
+        and len(preload_info["expected"]) == expected_track_count
         and not preload_info["playDisabled"]
         and not preload_info["zenDisabled"]
         and not preload_info["cruiseDisabled"]
